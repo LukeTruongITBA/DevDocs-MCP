@@ -158,7 +158,7 @@ The query text, filter values and DevDocs AI error bodies are not logged.
 
 | Item | Status |
 |---|---|
-| Reviewed and merged to `main` | ✅ Merged through [pull request 1](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/1) after an automated review. ⏳ Whether that counts as peer review in a solo project is to be confirmed by the professor |
+| Reviewed and merged to `main` | ✅ Merged through [pull request 1](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/1). Peer review by Claude (AI), because this is a solo project. The commit that fixes the review findings was reviewed after the merge |
 | Tests for success and failure paths | ✅ §6 |
 | No secrets; configuration documented | ✅ §4 |
 | Errors and key events logged | ✅ §8 |

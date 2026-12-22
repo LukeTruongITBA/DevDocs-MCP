@@ -77,13 +77,13 @@ Result while `mcp-tools` is down (shortened):
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-client -am verify` runs **49 tests, 0 failures** (2026-12-22). Most use real MCP servers that the tests start and stop on a local port.
+`.\mvnw.cmd -pl mcp-client -am verify` runs **52 tests, 0 failures** (2026-12-22). Most use real MCP servers that the tests start and stop on a local port.
 
 | Path | Tests |
 |---|---|
 | Success | `negotiatesProtocolVersionAndCapabilities`, `keepsTheSessionWhileTheServerIsUp`, `keepsThePathOfTheConfiguredUrl` (4 cases), `endsTheSessionOnTheServerWhenItIsClosed`, `replacesTokenBeforeItExpiresAndKeepsTheSession`, `asksForTokenForOneServerWithItsScopes` |
 | Failure and recovery | `connectsWhenTheServerStartsLater`, `reconnectsAfterAnOutageAndNegotiatesAgain`, `opensNewSessionWhenTheServerRestartedBetweenTwoChecks`, `reconnectsReliably`, `keepsTryingAfterAnError`, `reportsMissingTokenAndConnectsWhenThereIsOne`, `getsNewTokenWhenTheServerNoLongerAcceptsTheCurrentOne`, `keepsWorkingWithValidTokenWhenNoNewOneIsAvailable`, `usesTheAvailableServerAndConnectsToTheOtherWhenItStarts` |
-| Failure | `reportsServerThatDoesNotAnswer`, `reportsServerThatRefusesTheToken`, `reportsRefusal`, `reportsUnusableAnswer`, `reportsThatGovernanceIsDown`, `needsSecretAndDoesNotRevealIt`, `refusesUnknownProtocolVersion`, `doesNotFloodServerThatHasNoMcpEndpoint`, `doesNotPileUpHttpClientsDuringAnOutage`, `listensOnLoopbackOnly` |
+| Failure | `reportsServerThatDoesNotAnswer`, `reportsServerThatRefusesTheToken`, `reportsRefusal`, `reportsUnusableAnswer`, `reportsThatGovernanceIsDown`, `needsSecretAndDoesNotRevealIt`, `refusesServerWithoutUsableUrl` (3 cases), `refusesUnknownProtocolVersion`, `doesNotFloodServerThatHasNoMcpEndpoint`, `doesNotPileUpHttpClientsDuringAnOutage`, `listensOnLoopbackOnly` |
 
 ## 7. Verification on the live system
 
@@ -128,7 +128,7 @@ Two loggers of the libraries are turned down, because they print a stack trace w
 
 | Item | Status |
 |---|---|
-| Reviewed and merged to `main` | ✅ Merged through [pull request 3](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/3) after an automated review. ⏳ Whether that counts as peer review in a solo project is to be confirmed by the professor |
+| Reviewed and merged to `main` | ✅ Merged through [pull request 3](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/3). Peer review by Claude (AI), because this is a solo project. The commit that fixes the review findings was reviewed after the merge |
 | Tests for success and failure paths | ✅ §6 |
 | No secrets; configuration documented | ✅ §4 |
 | Errors and key events logged | ✅ §8 |
