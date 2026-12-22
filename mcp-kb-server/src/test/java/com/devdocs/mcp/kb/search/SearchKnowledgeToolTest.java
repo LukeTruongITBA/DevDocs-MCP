@@ -3,6 +3,7 @@ package com.devdocs.mcp.kb.search;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.devdocs.mcp.common.FakeUpstream;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -29,6 +31,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -36,10 +40,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Calls the tool the way a real client does: MCP over Streamable HTTP. */
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class SearchKnowledgeToolTest {
 
-    private static final FakeDevDocs DEV_DOCS = startFake();
+    private static final FakeUpstream DEV_DOCS = new FakeUpstream();
 
     @Value("${local.server.port}")
     private int port;
@@ -131,7 +136,7 @@ class SearchKnowledgeToolTest {
 
         CallToolResult result = call(arguments);
 
-        FakeDevDocs.Received request = DEV_DOCS.requests().getFirst();
+        FakeUpstream.Received request = DEV_DOCS.requests().getFirst();
         assertThat(request.path()).isEqualTo("/api/query/retrieve");
         assertThat(request.parameters()).containsExactly("filter=is_current:eq:true", "filterMode=AND");
         assertThat(jsonMapper.readTree(request.body()))
@@ -147,7 +152,7 @@ class SearchKnowledgeToolTest {
                 condition("source", "prefix", value),
                 condition("page", "in", "1,2,3")))));
 
-        FakeDevDocs.Received request = DEV_DOCS.requests().getFirst();
+        FakeUpstream.Received request = DEV_DOCS.requests().getFirst();
         assertThat(request.parameters()).containsExactly(
                 "filter=source:prefix:" + value, "filter=page:in:1,2,3", "filterMode=OR");
         assertThat(jsonMapper.readTree(request.body()).path("topK").asInt()).isEqualTo(20);
@@ -239,7 +244,8 @@ class SearchKnowledgeToolTest {
             "502, UPSTREAM_UNAVAILABLE, true",
             "503, UPSTREAM_UNAVAILABLE, true",
             "504, UPSTREAM_TIMEOUT, true"})
-    void mapsDevDocsFailuresWithoutLeakingTheirBody(int status, String code, boolean retryable) {
+    void mapsDevDocsFailuresWithoutLeakingTheirBody(
+            int status, String code, boolean retryable, CapturedOutput output) {
         DEV_DOCS.answer(status, "{\"error\":\"internal-host:5432 refused\"}");
 
         CallToolResult result = call(Map.of("query", "bean"));
@@ -247,6 +253,7 @@ class SearchKnowledgeToolTest {
         assertThat(error(result).path("code").asString()).isEqualTo(code);
         assertThat(error(result).path("retryable").asBoolean()).isEqualTo(retryable);
         assertThat(structured(result).toString()).doesNotContain("internal-host");
+        assertThat(output.getAll()).contains("search_knowledge failed: code=" + code).doesNotContain("internal-host");
     }
 
     @ParameterizedTest
@@ -308,13 +315,5 @@ class SearchKnowledgeToolTest {
 
     private static String resource(String path) throws IOException {
         return new ClassPathResource(path).getContentAsString(StandardCharsets.UTF_8);
-    }
-
-    private static FakeDevDocs startFake() {
-        try {
-            return new FakeDevDocs();
-        } catch (IOException exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 }

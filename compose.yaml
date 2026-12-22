@@ -40,7 +40,13 @@ services:
         MODULE: mcp-tools
     restart: unless-stopped
     environment:
+      # All interfaces of the container. The host port below stays on 127.0.0.1.
+      SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: 8092
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      WEB_SEARCH_CONNECT_TIMEOUT: ${WEB_SEARCH_CONNECT_TIMEOUT:-3s}
+      WEB_SEARCH_READ_TIMEOUT: ${WEB_SEARCH_READ_TIMEOUT:-15s}
+      WEB_SEARCH_REQUESTS_PER_MINUTE: ${WEB_SEARCH_REQUESTS_PER_MINUTE:-20}
     ports:
       - "127.0.0.1:${MCP_TOOLS_PORT:-8092}:8092"
 

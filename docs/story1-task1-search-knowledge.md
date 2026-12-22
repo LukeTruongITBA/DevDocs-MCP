@@ -104,7 +104,7 @@ Error:
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-kb-server verify` runs **42 tests, 0 failures** (2026-12-22). They need neither Docker nor DevDocs AI: a real MCP client calls the server over HTTP, and a local fake stands in for DevDocs AI.
+`.\mvnw.cmd -pl mcp-kb-server -am verify` runs **42 tests, 0 failures** (2026-12-22). They need neither Docker nor DevDocs AI: a real MCP client calls the server over HTTP, and a local fake stands in for DevDocs AI.
 
 | Path | Tests |
 |---|---|
@@ -140,7 +140,7 @@ A `page eq abc` filter, sent with the Inspector by hand, returned `INVALID_FILTE
 | WARN | `search_knowledge failed`: error code, message, duration, cause |
 | ERROR | Unexpected failures, with the stack trace |
 
-The query text and filter values are not logged.
+The query text, filter values and DevDocs AI error bodies are not logged.
 
 ## 9. Limitations
 
@@ -154,7 +154,7 @@ The query text and filter values are not logged.
 
 | Item | Status |
 |---|---|
-| Reviewed and merged to `main` | ⏳ In review through its pull request |
+| Reviewed and merged to `main` | ✅ Merged through [pull request 1](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/1) after an automated review. ⏳ Whether that counts as peer review in a solo project is to be confirmed by the professor |
 | Tests for success and failure paths | ✅ §6 |
 | No secrets; configuration documented | ✅ §4 |
 | Errors and key events logged | ✅ §8 |

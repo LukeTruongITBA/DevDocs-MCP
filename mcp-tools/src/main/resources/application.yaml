@@ -10,6 +10,8 @@ spring:
         protocol: STREAMABLE
 
 server:
+  # Loopback only, because /mcp has no authentication yet. Compose overrides this inside the container.
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8092}
 
 management:
@@ -17,3 +19,11 @@ management:
     web:
       exposure:
         include: health,info
+
+web-search:
+  base-url: https://api.tavily.com
+  # Blank selects Tavily's free keyless mode.
+  api-key: ${TAVILY_API_KEY:}
+  connect-timeout: ${WEB_SEARCH_CONNECT_TIMEOUT:3s}
+  read-timeout: ${WEB_SEARCH_READ_TIMEOUT:15s}
+  requests-per-minute: ${WEB_SEARCH_REQUESTS_PER_MINUTE:20}

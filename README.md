@@ -4,18 +4,18 @@ MCP services on top of the [DevDocs AI](https://github.com/LukeTruongITBA/DevDoc
 
 ## Status
 
-The scope is Task 1 of Stories 1–4. `mcp-kb-server` offers the `search_knowledge` tool. The other three services are only a skeleton: they start and report health.
+The scope is Task 1 of Stories 1–4. `mcp-kb-server` offers the `search_knowledge` tool and `mcp-tools` offers the `web_search` tool. The other two services are only a skeleton: they start and report health.
 
 | Story – Task 1 | Service | Port | Status |
 |---|---|---:|---|
 | **Story 1** – `search_knowledge` tool | `mcp-kb-server` | 8090 | Implemented, demo pending: [record](docs/story1-task1-search-knowledge.md) |
 | **Story 2** – client connection and capability handshake | `mcp-client` | 8091 | Planned |
-| **Story 3** – web search server | `mcp-tools` | 8092 | Planned |
+| **Story 3** – web search server | `mcp-tools` | 8092 | Implemented, live search and demo pending: [record](docs/story3-task1-web-search.md) |
 | **Story 4** – authentication and per-tool scopes | `mcp-governance` | 8093 | Planned |
 
 ## Architecture
 
-The diagram shows the target design. Only the arrow from `mcp-kb-server` to DevDocs AI is implemented so far.
+The diagram shows the target design. Only the arrows to DevDocs AI and to the web search API are implemented so far.
 
 ```mermaid
 flowchart LR
@@ -23,10 +23,10 @@ flowchart LR
     client -->|MCP, Streamable HTTP| tools["mcp-tools :8092"]
     client -.->|gets token| gov["mcp-governance :8093"]
     kb -->|REST| rag["DevDocs AI gateway :8080<br/>POST /api/query/retrieve"]
-    tools -->|HTTPS| web["Web search API"]
+    tools -->|HTTPS| web["Tavily web search API"]
 ```
 
-DevDocs AI runs separately and is used as a black box through its REST API.
+DevDocs AI runs separately and is used as a black box through its REST API. The module `mcp-common` holds the code shared by the MCP servers: input validation, structured errors and calls to other services.
 
 **Stack:** Java 21, Spring Boot 4.2, Spring AI 2.1 (MCP starters), Maven, Docker Compose.
 
@@ -41,15 +41,20 @@ Copy-Item .env.example .env
 docker compose up -d --build
 ```
 
+For `web_search`, put a free [Tavily](https://app.tavily.com) API key in `.env` as `TAVILY_API_KEY`. Without a key the server uses Tavily's keyless mode, which has strict limits.
+
 One service without Docker (needs Java 21):
 
 ```powershell
-.\mvnw.cmd -pl mcp-kb-server spring-boot:run
+.\mvnw.cmd -pl mcp-kb-server -am package -DskipTests
+java -jar mcp-kb-server/target/mcp-kb-server.jar
 ```
+
+This way `.env` is not read: set variables such as `TAVILY_API_KEY` in the shell instead.
 
 Check it at `http://localhost:8090/actuator/health`. The MCP endpoint of both servers is `/mcp`.
 
-> The MCP endpoints have no authentication until Story 4 Task 1 is done, so Compose publishes the ports on `127.0.0.1` only. Without Docker, `mcp-kb-server` also listens on `127.0.0.1` only; the other services have no such default yet.
+> The MCP endpoints have no authentication until Story 4 Task 1 is done, so Compose publishes the ports on `127.0.0.1` only. Without Docker, `mcp-kb-server` and `mcp-tools` also listen on `127.0.0.1` only; the other two services have no such default yet.
 
 ## Test
 
@@ -57,13 +62,14 @@ Check it at `http://localhost:8090/actuator/health`. The MCP endpoint of both se
 .\mvnw.cmd verify
 ```
 
-With `mcp-kb-server` running, check it with MCP Inspector (needs Node.js). Add `--live` when DevDocs AI is running too:
+With the servers running, check them with MCP Inspector (needs Node.js). `--live` adds one real search: it needs DevDocs AI for `mcp-kb-server`, and uses one Tavily credit for `mcp-tools`.
 
 ```powershell
-node scripts/inspector-check.mjs --live
+node scripts/inspector-check.mjs mcp-kb-server --live
+node scripts/inspector-check.mjs mcp-tools --live
 ```
 
-CI runs the tests on every pull request and on `main`. It also builds the Compose stack, checks the health of every service and runs the Inspector check without `--live`.
+CI runs the tests on every pull request and on `main`. It also builds the Compose stack, checks the health of every service and runs both Inspector checks without `--live`.
 
 ## Configuration
 
@@ -76,6 +82,10 @@ CI runs the tests on every pull request and on `main`. It also builds the Compos
 | `DEVDOCS_BASE_URL` | `http://host.docker.internal:8080` | DevDocs AI gateway. Outside Compose the default is `http://localhost:8080` |
 | `DEVDOCS_CONNECT_TIMEOUT` | `2s` | Time allowed to connect to DevDocs AI |
 | `DEVDOCS_READ_TIMEOUT` | `20s` | Time allowed for a DevDocs AI answer |
+| `TAVILY_API_KEY` | empty | Tavily API key for `web_search`. Empty selects the keyless mode |
+| `WEB_SEARCH_REQUESTS_PER_MINUTE` | `20` | Searches allowed in any 60 seconds, over all clients |
+| `WEB_SEARCH_CONNECT_TIMEOUT` | `3s` | Time allowed to connect to Tavily |
+| `WEB_SEARCH_READ_TIMEOUT` | `15s` | Time allowed for a Tavily answer |
 
 Secrets go only in `.env`, which is git-ignored.
 
