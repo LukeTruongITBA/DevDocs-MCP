@@ -1,0 +1,49 @@
+name: devdocs-mcp
+
+# Ports are published on 127.0.0.1 only: the MCP endpoints have no
+# authentication until Story 4 Task 1 is done.
+
+services:
+  mcp-kb-server:
+    build:
+      context: .
+      args:
+        MODULE: mcp-kb-server
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8090
+    ports:
+      - "127.0.0.1:${MCP_KB_SERVER_PORT:-8090}:8090"
+
+  mcp-client:
+    build:
+      context: .
+      args:
+        MODULE: mcp-client
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8091
+    ports:
+      - "127.0.0.1:${MCP_CLIENT_PORT:-8091}:8091"
+
+  mcp-tools:
+    build:
+      context: .
+      args:
+        MODULE: mcp-tools
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8092
+    ports:
+      - "127.0.0.1:${MCP_TOOLS_PORT:-8092}:8092"
+
+  mcp-governance:
+    build:
+      context: .
+      args:
+        MODULE: mcp-governance
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: 8093
+    ports:
+      - "127.0.0.1:${MCP_GOVERNANCE_PORT:-8093}:8093"

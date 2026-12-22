@@ -1,0 +1,12 @@
+spring:
+  application:
+    name: mcp-client
+
+server:
+  port: ${SERVER_PORT:8091}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

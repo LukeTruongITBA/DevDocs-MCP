@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: mcp-kb-server
+  ai:
+    mcp:
+      server:
+        name: mcp-kb-server
+        version: 0.0.1
+        # Must be explicit: the starter still defaults to the deprecated SSE transport.
+        protocol: STREAMABLE
+
+server:
+  port: ${SERVER_PORT:8090}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
