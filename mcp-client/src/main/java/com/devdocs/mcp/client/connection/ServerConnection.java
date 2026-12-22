@@ -34,11 +34,14 @@ class ServerConnection {
         return status;
     }
 
-    /** Never throws. A failure is logged when it starts, not on every further attempt. */
+    /**
+     * Never throws, not even an {@link Error}: the scheduler would silently stop checking this server.
+     * A failure is logged when it starts, not on every further attempt.
+     */
     synchronized void check() {
         try {
             connected(handshakeOrPing());
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException | Error exception) {
             unavailable(exception);
         }
     }
@@ -80,18 +83,21 @@ class ServerConnection {
                 new Server(result.serverInfo().name(), result.serverInfo().version()), result.capabilities(), null);
     }
 
-    private void unavailable(RuntimeException exception) {
+    private void unavailable(Throwable exception) {
         Instant now = Instant.now();
         boolean sameOutage = status.state() == State.UNAVAILABLE;
         String problem = describe(exception);
+        status = new ServerStatus(name, State.UNAVAILABLE, sameOutage ? status.since() : now, now,
+                null, null, null, problem);
         if (!sameOutage) {
             log.warn("{} is unavailable, will keep trying: {} cause={}", name, problem, rootCause(exception).toString());
         }
-        status = new ServerStatus(name, State.UNAVAILABLE, sameOutage ? status.since() : now, now,
-                null, null, null, problem);
     }
 
-    private static String describe(RuntimeException exception) {
+    private static String describe(Throwable exception) {
+        if (exception instanceof Error) {
+            return "The check failed inside mcp-client.";
+        }
         if (hasCause(exception, ConnectException.class)) {
             return "The server cannot be reached.";
         }

@@ -7,7 +7,10 @@ import io.modelcontextprotocol.spec.McpClientTransport;
 import io.modelcontextprotocol.spec.McpSchema.Implementation;
 import io.modelcontextprotocol.spec.McpSchema.InitializeResult;
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -18,11 +21,20 @@ class ServerSession implements AutoCloseable {
     private static final Implementation CLIENT_INFO =
             Implementation.builder("devdocs-mcp-client", "0.0.1").build();
 
+    private final HttpClient httpClient;
+    private final Duration requestTimeout;
     private final McpClientTransport transport;
     private final McpSyncClient client;
 
-    private ServerSession(McpClientTransport transport, Duration requestTimeout) {
-        this.transport = transport;
+    private ServerSession(URI serverUrl, HttpClient httpClient, Duration requestTimeout) {
+        // The SDK would replace the path of the server URL with "/mcp".
+        String endpoint = serverUrl.toString().replaceFirst("/+$", "") + "/mcp";
+        this.httpClient = httpClient;
+        this.requestTimeout = requestTimeout;
+        this.transport = HttpClientStreamableHttpTransport.builder(serverUrl.toString())
+                .endpoint(endpoint)
+                .clientBuilder(new FixedHttpClient(httpClient))
+                .build();
         this.client = McpClient.sync(transport)
                 .clientInfo(CLIENT_INFO)
                 .initializationTimeout(requestTimeout)
@@ -32,13 +44,15 @@ class ServerSession implements AutoCloseable {
 
     /** Connects and negotiates the protocol version and the capabilities. */
     static ServerSession open(URI serverUrl, Duration connectTimeout, Duration requestTimeout) {
-        ServerSession session = new ServerSession(
-                HttpClientStreamableHttpTransport.builder(serverUrl.toString()).connectTimeout(connectTimeout).build(),
-                requestTimeout);
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout)
+                .build();
+        ServerSession session = new ServerSession(serverUrl, httpClient, requestTimeout);
         try {
             session.client.initialize();
             return session;
-        } catch (RuntimeException exception) {
+        } catch (RuntimeException | Error exception) {
             session.close();
             throw exception;
         }
@@ -65,5 +79,10 @@ class ServerSession implements AutoCloseable {
             log.debug("The client did not close cleanly", exception);
             transport.close();
         }
+        // Without this, the threads of the HTTP client stay until a garbage collection. The request that
+        // ends the session on the server may still finish, but not wait for a server that hangs.
+        httpClient.shutdown();
+        CompletableFuture.delayedExecutor(requestTimeout.toMillis(), TimeUnit.MILLISECONDS)
+                .execute(httpClient::shutdownNow);
     }
 }

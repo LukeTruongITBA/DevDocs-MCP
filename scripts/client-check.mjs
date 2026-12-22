@@ -32,8 +32,8 @@ async function check(name, isReached) {
     }
     await sleep(500);
   }
-  console.log(`FAIL  ${name}\n${JSON.stringify(last, null, 2)}`);
-  process.exit(1);
+  // Not process.exit: it would skip the "finally" that starts the stopped container again.
+  throw new Error(`FAIL  ${name}\n${JSON.stringify(last, null, 2)}`);
 }
 
 const compose = (...args) => execFileSync("docker", ["compose", ...args], { stdio: "pipe" });

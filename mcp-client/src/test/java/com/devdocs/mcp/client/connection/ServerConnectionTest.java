@@ -1,6 +1,8 @@
 package com.devdocs.mcp.client.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.devdocs.mcp.client.connection.ServerStatus.State;
 import com.sun.net.httpserver.HttpServer;
@@ -12,11 +14,15 @@ import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -28,9 +34,9 @@ class ServerConnectionTest {
     private final AtomicInteger openedSessions = new AtomicInteger();
     private final ServerConnection connection = new ServerConnection("test-server", () -> {
         openedSessions.incrementAndGet();
-        return ServerSession.open(
-                URI.create("http://127.0.0.1:" + port), Duration.ofSeconds(1), Duration.ofSeconds(1));
+        return open("");
     });
+    private final Set<String> receivedRequests = ConcurrentHashMap.newKeySet();
 
     @AfterEach
     void closeConnection() {
@@ -167,6 +173,77 @@ class ServerConnectionTest {
         assertThat(requests).hasValueLessThan(10);
     }
 
+    @Test
+    void doesNotPileUpHttpClientsDuringAnOutage() {
+        connection.check();
+        long before = httpClientThreads();
+
+        for (int attempt = 0; attempt < 30; attempt++) {
+            connection.check();
+        }
+
+        assertThat(connection.status().state()).isEqualTo(State.UNAVAILABLE);
+        // Two more are fine: the last clients may still be shutting down.
+        await().atMost(Duration.ofSeconds(5)).untilAsserted(() ->
+                assertThat(httpClientThreads()).isLessThanOrEqualTo(before + 2));
+    }
+
+    @Test
+    void keepsTryingAfterAnError(CapturedOutput output) {
+        AtomicInteger attempts = new AtomicInteger();
+        ServerConnection failing = new ServerConnection("test-server", () -> {
+            if (attempts.incrementAndGet() == 1) {
+                throw new Error("unable to create native thread");
+            }
+            return open("");
+        });
+
+        failing.check();
+
+        assertThat(failing.status().state()).isEqualTo(State.UNAVAILABLE);
+        assertThat(output.getAll()).contains("test-server is unavailable", "unable to create native thread");
+        try (TestMcpServer server = start("1.0", TestMcpServer.tools())) {
+            failing.check();
+            assertThat(failing.status().state()).isEqualTo(State.CONNECTED);
+            failing.close();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'', /mcp", "/, /mcp", "/kb, /kb/mcp", "/kb/, /kb/mcp"})
+    void keepsThePathOfTheConfiguredUrl(String path, String endpoint) throws IOException {
+        answerEverything(500, "failure");
+
+        assertThatThrownBy(() -> open(path)).isInstanceOf(RuntimeException.class);
+
+        assertThat(receivedRequests).contains("POST " + endpoint)
+                .allSatisfy(request -> assertThat(request).endsWith(" " + endpoint));
+    }
+
+    @Test
+    void endsTheSessionOnTheServerWhenItIsClosed() throws IOException {
+        answerEverything(200, """
+                {"jsonrpc":"2.0","id":"%s","result":{"protocolVersion":"2025-11-25","capabilities":{},
+                 "serverInfo":{"name":"test","version":"1"}}}""");
+        connection.check();
+        assertThat(connection.status().state()).isEqualTo(State.CONNECTED);
+
+        connection.close();
+
+        await().atMost(Duration.ofSeconds(5)).until(() -> receivedRequests.contains("DELETE /mcp"));
+    }
+
+    private ServerSession open(String path) {
+        return ServerSession.open(
+                URI.create("http://127.0.0.1:" + port + path), Duration.ofSeconds(1), Duration.ofSeconds(1));
+    }
+
+    private static long httpClientThreads() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .filter(thread -> thread.getName().matches("HttpClient-.*-SelectorManager"))
+                .count();
+    }
+
     private TestMcpServer start(String version, ServerCapabilities capabilities) {
         return new TestMcpServer(port, "test", version, capabilities);
     }
@@ -177,10 +254,12 @@ class ServerConnectionTest {
         HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         http.createContext("/", exchange -> {
             requests.incrementAndGet();
+            receivedRequests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
             String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String id = request.replaceAll("(?s).*\"id\"\\s*:\\s*\"([^\"]+)\".*", "$1");
             byte[] body = template.formatted(id).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.getResponseHeaders().add("Mcp-Session-Id", "test-session");
             exchange.sendResponseHeaders(status, body.length);
             try (exchange) {
                 exchange.getResponseBody().write(body);

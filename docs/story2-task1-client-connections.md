@@ -12,14 +12,14 @@
 | # | Criterion (professor) | How it is met | Evidence |
 |---|---|---|---|
 | 1 | The client connects to each configured server and negotiates capabilities | Servers are listed in the configuration. The result of each handshake is logged and shown at `/api/servers` | `negotiatesProtocolVersionAndCapabilities`, `usesTheAvailableServerAndConnectsToTheOtherWhenItStarts`; live check in §7 |
-| 2 | An unavailable server is handled gracefully, with reconnection | The client starts without the server, marks only that server `UNAVAILABLE` with the reason, and tries again at every check | `connectsWhenTheServerStartsLater`, `reconnectsAfterAnOutageAndNegotiatesAgain`, `opensNewSessionWhenTheServerRestartedBetweenTwoChecks`, `reconnectsReliably` (20 rounds); live check in §7 |
+| 2 | An unavailable server is handled gracefully, with reconnection | The client starts without the server, marks only that server `UNAVAILABLE` with the reason, and tries again at every check | `connectsWhenTheServerStartsLater`, `reconnectsAfterAnOutageAndNegotiatesAgain`, `opensNewSessionWhenTheServerRestartedBetweenTwoChecks`, `reconnectsReliably` (20 rounds), `keepsTryingAfterAnError`; live check in §7 |
 
 ## 3. Design
 
 1. **Handshake.** The client offers its latest protocol version, and the server answers with the version to use and its capabilities. A server that chooses a version the client does not know is treated as unavailable. `mcp-client` itself offers no optional capabilities, such as sampling, because it does not implement them.
 2. **Checks.** After startup, and then after every pause of `MCP_CHECK_INTERVAL`, each server gets an MCP `ping`. If it fails, the client tries a new handshake at once, because the server may only have restarted. If that fails too, the server is `UNAVAILABLE` until a later check succeeds.
 3. **Independent servers.** Every server has its own thread, so one that hangs does not delay the others.
-4. **A new SDK client for each session.** The MCP SDK also repairs lost sessions by itself, but in the background. In tests this disturbed the check that ran at the same time, and reconnecting sometimes failed. Discarding the old client avoids that.
+4. **A new SDK client for each session.** The MCP SDK also repairs lost sessions by itself, but in the background. In tests this disturbed the check that ran at the same time, and reconnecting sometimes failed. Discarding the old client avoids that. Its HTTP client is shut down too, so that a long outage does not use up threads.
 5. **No Spring AI starter.** The starter connects during startup, and the application then fails to start if one server is down. `mcp-client` uses the same MCP SDK through `spring-ai-mcp`.
 
 | State | Meaning |
@@ -32,8 +32,8 @@
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MCP_KB_SERVER_URL` | `http://localhost:8090` (fixed in Compose) | Base URL of `mcp-kb-server`, without `/mcp` |
-| `MCP_TOOLS_URL` | `http://localhost:8092` (fixed in Compose) | Base URL of `mcp-tools`, without `/mcp` |
+| `MCP_KB_SERVER_URL` | `http://localhost:8090` (fixed in Compose) | Base URL of `mcp-kb-server`, without `/mcp`. It may contain a path: `http://gateway/kb` leads to `http://gateway/kb/mcp` |
+| `MCP_TOOLS_URL` | `http://localhost:8092` (fixed in Compose) | Base URL of `mcp-tools`, in the same form |
 | `MCP_CONNECT_TIMEOUT` | `3s` | Time allowed to open a network connection |
 | `MCP_REQUEST_TIMEOUT` | `10s` | Time allowed for a handshake and for a ping |
 | `MCP_CHECK_INTERVAL` | `10s` | Pause between two checks of a server |
@@ -74,13 +74,13 @@ Result while `mcp-tools` is down (shortened):
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-client -am verify` runs **30 tests, 0 failures** (2026-12-22). They use real MCP servers that the tests start and stop on a local port.
+`.\mvnw.cmd -pl mcp-client -am verify` runs **37 tests, 0 failures** (2026-12-22). They use real MCP servers that the tests start and stop on a local port.
 
 | Path | Tests |
 |---|---|
-| Success | `negotiatesProtocolVersionAndCapabilities`, `keepsTheSessionWhileTheServerIsUp` |
-| Failure and recovery | `connectsWhenTheServerStartsLater`, `reconnectsAfterAnOutageAndNegotiatesAgain`, `opensNewSessionWhenTheServerRestartedBetweenTwoChecks`, `reconnectsReliably`, `usesTheAvailableServerAndConnectsToTheOtherWhenItStarts` |
-| Failure | `reportsServerThatDoesNotAnswer`, `refusesUnknownProtocolVersion`, `doesNotFloodServerThatHasNoMcpEndpoint`, `listensOnLoopbackOnly` |
+| Success | `negotiatesProtocolVersionAndCapabilities`, `keepsTheSessionWhileTheServerIsUp`, `keepsThePathOfTheConfiguredUrl` (4 cases), `endsTheSessionOnTheServerWhenItIsClosed` |
+| Failure and recovery | `connectsWhenTheServerStartsLater`, `reconnectsAfterAnOutageAndNegotiatesAgain`, `opensNewSessionWhenTheServerRestartedBetweenTwoChecks`, `reconnectsReliably`, `keepsTryingAfterAnError`, `usesTheAvailableServerAndConnectsToTheOtherWhenItStarts` |
+| Failure | `reportsServerThatDoesNotAnswer`, `refusesUnknownProtocolVersion`, `doesNotFloodServerThatHasNoMcpEndpoint`, `doesNotPileUpHttpClientsDuringAnOutage`, `listensOnLoopbackOnly` |
 
 ## 7. Verification on the live system
 
