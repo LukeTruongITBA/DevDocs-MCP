@@ -15,9 +15,10 @@
     <description>Story 2: MCP client connections</description>
 
     <dependencies>
+        <!-- Not the starter: it connects during startup and fails if one server is down. -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
-            <artifactId>spring-ai-starter-mcp-client</artifactId>
+            <artifactId>spring-ai-mcp</artifactId>
         </dependency>
     </dependencies>
 
