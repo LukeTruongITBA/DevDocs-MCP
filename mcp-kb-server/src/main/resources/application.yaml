@@ -10,6 +10,8 @@ spring:
         protocol: STREAMABLE
 
 server:
+  # Loopback only, because /mcp has no authentication yet. Compose overrides this inside the container.
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8090}
 
 management:
@@ -17,3 +19,9 @@ management:
     web:
       exposure:
         include: health,info
+
+devdocs:
+  base-url: ${DEVDOCS_BASE_URL:http://localhost:8080}
+  connect-timeout: ${DEVDOCS_CONNECT_TIMEOUT:2s}
+  # Epic 1 measured about 2 s for reranking alone, and the first query loads the embedding model.
+  read-timeout: ${DEVDOCS_READ_TIMEOUT:20s}

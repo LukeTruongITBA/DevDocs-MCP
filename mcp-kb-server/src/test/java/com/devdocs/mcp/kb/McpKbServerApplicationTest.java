@@ -1,11 +1,19 @@
 package com.devdocs.mcp.kb;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assumptions.assumeThat;
 
+import java.io.IOException;
+import java.net.Inet4Address;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +54,25 @@ class McpKbServerApplicationTest {
                 """));
 
         assertThat(response.statusCode()).isBetween(400, 499);
+    }
+
+    /** The endpoint has no authentication yet, so other machines must not reach it. */
+    @Test
+    void listensOnLoopbackOnly() throws Exception {
+        List<Inet4Address> externalAddresses = NetworkInterface.networkInterfaces()
+                .flatMap(NetworkInterface::inetAddresses)
+                .filter(address -> !address.isLoopbackAddress())
+                .filter(Inet4Address.class::isInstance)
+                .map(Inet4Address.class::cast)
+                .toList();
+        assumeThat(externalAddresses).isNotEmpty();
+
+        assertThat(externalAddresses).allSatisfy(address -> {
+            try (Socket socket = new Socket()) {
+                assertThatThrownBy(() -> socket.connect(new InetSocketAddress(address, port), 1000))
+                        .isInstanceOf(IOException.class);
+            }
+        });
     }
 
     private HttpRequest mcpRequest(String body) {

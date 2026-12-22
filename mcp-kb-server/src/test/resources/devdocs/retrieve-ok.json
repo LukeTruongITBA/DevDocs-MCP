@@ -1,0 +1,39 @@
+{
+  "originalQuery": "How do I create a bean?",
+  "normalizedQuery": "create a bean",
+  "synonymTerms": [],
+  "embeddingDimensions": 768,
+  "versionId": null,
+  "topK": 5,
+  "results": [],
+  "rerankedResults": [
+    {
+      "chunk": {
+        "id": 152, "versionId": 11, "documentId": 12,
+        "documentTitle": "firstcup.pdf", "versionLabel": "1",
+        "sourceUri": "https://docs.oracle.com/javaee/6/firstcup/doc/firstcup.pdf",
+        "chunkIndex": 68, "content": "Add a business method to the session bean.",
+        "pageNumber": null,
+        "metadata": {
+          "page": {"type": "web", "pdf_page_number": 30},
+          "fetch_date": "2026-11-27T16:05:34.703625474Z"
+        },
+        "similarity": 0.66
+      },
+      "rerankScore": 0.61, "originalRank": 13
+    },
+    {
+      "chunk": {
+        "id": 7, "versionId": 3, "documentId": 9,
+        "documentTitle": "compliance", "versionLabel": "2024",
+        "sourceUri": "compliance_responsibilities.pdf",
+        "chunkIndex": 2, "content": "Responsibilities are listed per role.",
+        "pageNumber": 4, "metadata": {"page": 4}, "similarity": 0.51
+      },
+      "rerankScore": 0.12, "originalRank": 2
+    }
+  ],
+  "stitchedContexts": [],
+  "appliedFilter": {"mode": "AND", "conditions": ["is_current eq true"]},
+  "reranking": {"strategy": "cross-encoder", "model": "m", "candidates": 20, "returned": 2, "latencyMs": 10, "fallbackReason": null}
+}
