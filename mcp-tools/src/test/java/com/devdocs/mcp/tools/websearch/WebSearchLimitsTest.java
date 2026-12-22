@@ -9,9 +9,13 @@ import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -19,6 +23,17 @@ import tools.jackson.databind.json.JsonMapper;
 class WebSearchLimitsTest {
 
     private final JsonMapper jsonMapper = JsonMapper.shared();
+
+    @BeforeEach
+    void allowTheTool() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new TestingAuthenticationToken("test", null, "SCOPE_tools:web_search"));
+    }
+
+    @AfterEach
+    void forgetTheCaller() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test
     void refusesSearchesAboveTheLimitWithoutCallingTheProvider() {

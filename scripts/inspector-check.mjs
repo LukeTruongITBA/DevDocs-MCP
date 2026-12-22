@@ -2,10 +2,12 @@
 //
 //   node scripts/inspector-check.mjs [mcp-kb-server|mcp-tools] [--live] [url]
 //
-// The server is mcp-kb-server if none is named. Without --live, only the contract and the error
-// paths are checked. With --live, one real search runs too: mcp-kb-server then needs DevDocs AI with
+// Needs the token service mcp-governance, and MCP_CLIENT_SECRET in the environment or in .env.
+// The server is mcp-kb-server if none is named. Without --live, only the contract, the access
+// control and the error paths are checked. With --live, one real search runs too: mcp-kb-server then needs DevDocs AI with
 // ingested documents, and mcp-tools needs internet access and uses one Tavily credit.
 import { exec } from "node:child_process";
+import { getToken } from "./token.mjs";
 
 const INSPECTOR = "@modelcontextprotocol/inspector@2.20.0";
 const args = process.argv.slice(2);
@@ -20,9 +22,11 @@ if (!/^https?:\/\/[\w.:[\]-]+\/[\w/-]*$/.test(url)) {
 }
 
 // Arguments go through a shell because npx is a .cmd file on Windows, so they must not
-// contain spaces or quotes. JSON arguments are avoided for the same reason.
-function inspect(...cliArgs) {
-  const command = ["npx", "-y", INSPECTOR, "--cli", url, "--transport", "http", ...cliArgs].join(" ");
+// contain spaces or quotes. JSON arguments are avoided for the same reason. A token is safe inside
+// quotes: it only has letters, digits, dots, dashes and underscores.
+function inspect(token, ...cliArgs) {
+  const command = ["npx", "-y", INSPECTOR, "--cli", url, "--transport", "http",
+    "--header", `"Authorization: Bearer ${token}"`, ...cliArgs].join(" ");
   return new Promise((resolve, reject) => {
     exec(command, { timeout: 60_000, maxBuffer: 16 * 1024 * 1024 }, (failure, stdout, stderr) => {
       // The Inspector exits with a non-zero code when a tool returns isError, so read stdout first.
@@ -53,8 +57,12 @@ const { tool, limit, properties, liveCheck, isGoodResult } = {
   },
 }[server];
 
-const call = (...toolArgs) =>
-  inspect("--method", "tools/call", "--tool-name", tool, ...toolArgs.flatMap((arg) => ["--tool-arg", arg]));
+const token = await getToken(server, `tools:${tool}`);
+const tokenWithoutScope = await getToken(server);
+
+const call = (...toolArgs) => callWith(token, ...toolArgs);
+const callWith = (accessToken, ...toolArgs) =>
+  inspect(accessToken, "--method", "tools/call", "--tool-name", tool, ...toolArgs.flatMap((arg) => ["--tool-arg", arg]));
 
 function isInvalidInput(result, field) {
   const error = result.structuredContent.error;
@@ -62,8 +70,16 @@ function isInvalidInput(result, field) {
 }
 
 const checks = {
+  "a request without a token is refused": async () => {
+    const response = await fetch(url, { method: "POST" });
+    return response.status === 401 && response.headers.get("www-authenticate").startsWith("Bearer");
+  },
+  [`a token without the scope tools:${tool} returns FORBIDDEN`]: async () => {
+    const result = await callWith(tokenWithoutScope, "query=bean");
+    return result.isError && result.structuredContent.error.code === "FORBIDDEN";
+  },
   [`tools/list shows ${tool} with a described schema`]: async () => {
-    const { tools } = await inspect("--method", "tools/list");
+    const { tools } = await inspect(token, "--method", "tools/list");
     const { inputSchema } = tools.find(({ name }) => name === tool);
     return Object.keys(inputSchema.properties).sort().join() === properties
       && inputSchema.required.join() === "query"

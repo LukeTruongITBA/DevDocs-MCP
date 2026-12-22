@@ -24,7 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: cp .env.example .env
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - run: node scripts/init-env.mjs
       - run: docker compose up -d --build
       - name: Wait until every service is healthy
         run: |
@@ -33,9 +36,6 @@ jobs:
               "http://127.0.0.1:${port}/actuator/health"
             echo
           done
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
       - name: Check the servers with MCP Inspector
         run: |
           node scripts/inspector-check.mjs mcp-kb-server

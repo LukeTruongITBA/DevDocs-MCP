@@ -11,6 +11,7 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -20,13 +21,20 @@ class ServerSession implements AutoCloseable {
     private static final Logger log = LoggerFactory.getLogger(ServerSession.class);
     private static final Implementation CLIENT_INFO =
             Implementation.builder("devdocs-mcp-client", "0.0.1").build();
+    /** How long before its end a token is replaced. */
+    private static final Duration RENEWAL_MARGIN = Duration.ofMinutes(1);
 
     private final HttpClient httpClient;
     private final Duration requestTimeout;
+    private final Supplier<AccessToken> tokens;
     private final McpClientTransport transport;
     private final McpSyncClient client;
+    private volatile AccessToken token;
 
-    private ServerSession(URI serverUrl, HttpClient httpClient, Duration requestTimeout) {
+    private ServerSession(
+            URI serverUrl, Supplier<AccessToken> tokens, HttpClient httpClient, Duration requestTimeout) {
+        this.tokens = tokens;
+        this.token = tokens.get();
         // The SDK would replace the path of the server URL with "/mcp".
         String endpoint = serverUrl.toString().replaceFirst("/+$", "") + "/mcp";
         this.httpClient = httpClient;
@@ -34,6 +42,8 @@ class ServerSession implements AutoCloseable {
         this.transport = HttpClientStreamableHttpTransport.builder(serverUrl.toString())
                 .endpoint(endpoint)
                 .clientBuilder(new FixedHttpClient(httpClient))
+                .httpRequestCustomizer((request, method, uri, body, context) ->
+                        request.setHeader("Authorization", "Bearer " + token.value()))
                 .build();
         this.client = McpClient.sync(transport)
                 .clientInfo(CLIENT_INFO)
@@ -42,13 +52,18 @@ class ServerSession implements AutoCloseable {
                 .build();
     }
 
-    /** Connects and negotiates the protocol version and the capabilities. */
-    static ServerSession open(URI serverUrl, Duration connectTimeout, Duration requestTimeout) {
+    /**
+     * Connects and negotiates the protocol version and the capabilities.
+     *
+     * @param tokens gets a new access token for this server
+     */
+    static ServerSession open(
+            URI serverUrl, Supplier<AccessToken> tokens, Duration connectTimeout, Duration requestTimeout) {
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(connectTimeout)
                 .build();
-        ServerSession session = new ServerSession(serverUrl, httpClient, requestTimeout);
+        ServerSession session = new ServerSession(serverUrl, tokens, httpClient, requestTimeout);
         try {
             session.client.initialize();
             return session;
@@ -60,12 +75,28 @@ class ServerSession implements AutoCloseable {
 
     /** Asks the server for a sign of life and returns what was negotiated. */
     InitializeResult ping() {
+        renewToken();
         client.ping();
         InitializeResult result = client.getCurrentInitializationResult();
         if (result == null) {
             throw new IllegalStateException("The session ended during the check");
         }
         return result;
+    }
+
+    /** The current token is used as long as it is valid, so a short outage of mcp-governance has no effect. */
+    private void renewToken() {
+        if (!token.expiresWithin(RENEWAL_MARGIN)) {
+            return;
+        }
+        try {
+            token = tokens.get();
+        } catch (TokenException exception) {
+            if (token.expiresWithin(Duration.ZERO)) {
+                throw exception;
+            }
+            log.debug("Keeping the current access token", exception);
+        }
     }
 
     /** Never throws, so that an old session cannot get in the way of a new one. */

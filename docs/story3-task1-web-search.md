@@ -25,6 +25,7 @@
 
 | Code | Meaning | `retryable` |
 |---|---|:-:|
+| `FORBIDDEN` | The access token does not include the scope `tools:web_search` ([Story 4](story4-task1-auth-scopes.md)) | no |
 | `INVALID_INPUT` | The arguments do not match the schema | no |
 | `RATE_LIMITED` | The limit of this server or of Tavily is reached. `details.retry_after_seconds` says how long to wait, if known | yes |
 | `UPSTREAM_TIMEOUT` | Tavily did not finish its answer in time | yes |
@@ -40,7 +41,8 @@
 | `WEB_SEARCH_REQUESTS_PER_MINUTE` | `20` | Searches this server allows in any 60 seconds. At least 1 |
 | `WEB_SEARCH_CONNECT_TIMEOUT` | `3s` | Time allowed to connect |
 | `WEB_SEARCH_READ_TIMEOUT` | `15s` | Time allowed for an answer |
-| `SERVER_ADDRESS` | `127.0.0.1` (Compose: `0.0.0.0` inside the container) | Address the server listens on. Keep the default until the endpoint has authentication |
+| `MCP_GOVERNANCE_URL` | `http://localhost:8093` (fixed in Compose) | Token service whose tokens are accepted |
+| `SERVER_ADDRESS` | `127.0.0.1` (Compose: `0.0.0.0` inside the container) | Address the server listens on. Keep the default: tokens travel over plain HTTP |
 
 Keyless mode needs no account, but Tavily limits it more strictly and may refuse searches. For a demo, use a free key from [app.tavily.com](https://app.tavily.com) (1000 credits per month in December 2026).
 
@@ -84,24 +86,26 @@ Error:
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-tools -am verify` runs **47 tests, 0 failures** (2026-12-22). They need neither internet access nor an API key: a real MCP client calls the server over HTTP, and a local fake stands in for Tavily.
+`.\mvnw.cmd -pl mcp-tools -am verify` runs **57 tests, 0 failures** (2026-12-22). They need neither internet access nor an API key: a real MCP client calls the server over HTTP, and a local fake stands in for Tavily.
 
 | Path | Tests |
 |---|---|
-| Success | `listsToolThatWarnsAboutUntrustedResults`, `returnsTitlesSnippetsAndUrls`, `labelsEveryResultAsExternalAndUntrustedAlsoInText`, `sendsBasicSearchWithApiKey`, `usesKeylessModeWithoutApiKey`, `returnsEmptyListWhenNothingMatches`, `allowsCallsAgainWhenTheOldestLeavesTheWindow` |
-| Failure | `rejectsInvalidInputWithoutSearching`, `refusesSearchesAboveTheLimitWithoutCallingTheProvider`, `explainsProviderFailuresWithoutLeakingTheirBodyOrTheKey`, `waitsAsLongAsTheProviderAsksWithoutCallingItAgain`, `allowsNoCallsDuringPause`, `refusesToStartWithMalformedApiKeyWithoutRevealingIt`, `dropsUnsafeUrlsAndSurplusResultsAndShortensLongText`, `dropsUrlsThatCanCarryHiddenOrEndlessText`, `reportsUnusableAnswer`, `reportsTimeout`, `listensOnLoopbackOnly` |
+| Success | `listsToolThatWarnsAboutUntrustedResults`, `returnsTitlesSnippetsAndUrls`, `labelsEveryResultAsExternalAndUntrustedAlsoInText`, `sendsBasicSearchWithApiKey`, `usesKeylessModeWithoutApiKey`, `returnsEmptyListWhenNothingMatches`, `allowsCallsAgainWhenTheOldestLeavesTheWindow`, `allowsCallWithTheScopeOfTheTool` |
+| Failure | `deniesCallOutsideTheScopeOfTheToken` (3 cases), `refusesRequestWithoutValidToken` (6 cases), `rejectsInvalidInputWithoutSearching`, `refusesSearchesAboveTheLimitWithoutCallingTheProvider`, `explainsProviderFailuresWithoutLeakingTheirBodyOrTheKey`, `waitsAsLongAsTheProviderAsksWithoutCallingItAgain`, `allowsNoCallsDuringPause`, `refusesToStartWithMalformedApiKeyWithoutRevealingIt`, `dropsUnsafeUrlsAndSurplusResultsAndShortensLongText`, `dropsUrlsThatCanCarryHiddenOrEndlessText`, `reportsUnusableAnswer`, `reportsTimeout`, `listensOnLoopbackOnly` |
 
 ## 7. Verification on the live system
 
-With `TAVILY_API_KEY` set in `.env` and `mcp-tools` started:
+With `TAVILY_API_KEY` set in `.env` and `mcp-tools` and `mcp-governance` started:
 
 ```powershell
 node scripts/inspector-check.mjs mcp-tools --live
 ```
 
-Result on 2026-12-22 with an API key, **4/4 checks pass**:
+Result on 2026-12-22 with an API key, **6/6 checks pass**:
 
 ```text
+PASS  a request without a token is refused
+PASS  a token without the scope tools:web_search returns FORBIDDEN
 PASS  tools/list shows web_search with a described schema
 PASS  max_results above the limit returns INVALID_INPUT
 PASS  a missing query returns INVALID_INPUT
@@ -110,7 +114,7 @@ PASS  a valid query returns titles, snippets and URLs labeled external and untru
 
 An earlier run without an API key was refused by Tavily with HTTP status 429. The tool reported it as `RATE_LIMITED` with `retry_after_seconds: 600`.
 
-**Demo in the browser:** run `npx @modelcontextprotocol/inspector@2.20.0`, choose *Streamable HTTP*, connect to `http://localhost:8092/mcp`, open *Tools* and call `web_search`. To show the rate limit, set `WEB_SEARCH_REQUESTS_PER_MINUTE=1` in `.env`, run `docker compose up -d mcp-tools` and search twice.
+**Demo in the browser:** get a token with `node scripts/token.mjs mcp-tools tools:web_search` (valid for 5 minutes), run `npx @modelcontextprotocol/inspector@2.20.0`, choose *Streamable HTTP*, add the header `Authorization: Bearer <token>`, connect to `http://localhost:8092/mcp`, open *Tools* and call `web_search`. To show the rate limit, set `WEB_SEARCH_REQUESTS_PER_MINUTE=1` in `.env`, run `docker compose up -d mcp-tools` and search twice.
 
 ## 8. Logging
 
@@ -124,9 +128,9 @@ The query, the API key and Tavily's error text are not logged.
 
 ## 9. Limitations
 
-- The endpoint has no authentication until Story 4 Task 1. The server listens on `127.0.0.1` only, and Compose publishes it on `127.0.0.1` only.
+- Access tokens travel over plain HTTP. That is why the server listens on `127.0.0.1` only, and Compose publishes it on `127.0.0.1` only.
 - The rate limit and Tavily's wait time are kept in memory: they start again when the server restarts, and they are not shared between several instances.
-- One busy client can use up the limit for all others. A limit per client needs the identities from Story 4.
+- One busy client can use up the limit for all others. A limit per client is part of Story 4 Task 3, which is outside the scope of this project.
 - Queries leave the machine and go to Tavily. The schema tells callers not to include personal or confidential data, but this is not enforced.
 
 ## 10. Baseline

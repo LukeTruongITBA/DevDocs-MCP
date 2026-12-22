@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assumptions.assumeThat;
 
+import com.devdocs.mcp.common.TestTokens;
 import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetSocketAddress;
@@ -17,12 +18,19 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class McpToolsApplicationTest {
 
     @Value("${local.server.port}")
     private int port;
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        TestTokens.trustedBy(registry);
+    }
 
     @Test
     void healthEndpointReportsUp() throws Exception {
@@ -53,7 +61,7 @@ class McpToolsApplicationTest {
                 {"jsonrpc":"2.0","id":1,"method":"tools/list"}
                 """));
 
-        assertThat(response.statusCode()).isBetween(400, 499);
+        assertThat(response.statusCode()).isBetween(400, 499).isNotEqualTo(401);
     }
 
     @Test
@@ -78,6 +86,7 @@ class McpToolsApplicationTest {
         return HttpRequest.newBuilder(uri("/mcp"))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
+                .header("Authorization", "Bearer " + TestTokens.token("mcp-tools"))
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build();
     }

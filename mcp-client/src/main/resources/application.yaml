@@ -3,7 +3,7 @@ spring:
     name: mcp-client
 
 server:
-  # Loopback only, because the API has no authentication yet. Compose overrides this inside the container.
+  # Loopback only, because the status API has no authentication. Compose overrides this inside the container.
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8091}
 
@@ -22,8 +22,16 @@ logging:
 
 mcp-client:
   servers:
-    mcp-kb-server: ${MCP_KB_SERVER_URL:http://localhost:8090}
-    mcp-tools: ${MCP_TOOLS_URL:http://localhost:8092}
+    mcp-kb-server:
+      url: ${MCP_KB_SERVER_URL:http://localhost:8090}
+      scopes: tools:search_knowledge
+    mcp-tools:
+      url: ${MCP_TOOLS_URL:http://localhost:8092}
+      scopes: tools:web_search
+  token:
+    url: ${MCP_GOVERNANCE_URL:http://localhost:8093}/oauth2/token
+    client-id: mcp-client
+    client-secret: ${MCP_CLIENT_SECRET:}
   connect-timeout: ${MCP_CONNECT_TIMEOUT:3s}
   request-timeout: ${MCP_REQUEST_TIMEOUT:10s}
   check-interval: ${MCP_CHECK_INTERVAL:10s}

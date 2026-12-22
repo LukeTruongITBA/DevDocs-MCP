@@ -3,10 +3,10 @@ package com.devdocs.mcp.tools.websearch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.devdocs.mcp.common.AccessControlContract;
 import com.devdocs.mcp.common.FakeUpstream;
-import io.modelcontextprotocol.client.McpClient;
+import com.devdocs.mcp.common.TestTokens;
 import io.modelcontextprotocol.client.McpSyncClient;
-import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
@@ -52,6 +52,7 @@ class WebSearchToolTest {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        TestTokens.trustedBy(registry);
         registry.add("web-search.base-url", TAVILY::url);
         registry.add("web-search.api-key", () -> API_KEY);
         registry.add("web-search.read-timeout", () -> "1s");
@@ -65,8 +66,7 @@ class WebSearchToolTest {
                   {"title":" Spring Boot ","url":"https://spring.io/projects/spring-boot","content":"Build apps.",
                    "score":0.91,"raw_content":null},
                   {"title":null,"url":"http://example.org/page","content":null,"score":0.4}]}""");
-        client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port).build())
-                .build();
+        client = AccessControlContract.client(port, TestTokens.token("mcp-tools", "tools:web_search"));
         client.initialize();
     }
 

@@ -14,14 +14,16 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A tool whose arguments are described by a JSON schema file. It validates the arguments, runs the
- * tool, logs the call and builds the result. Failures are returned as tool results with
+ * A tool whose arguments are described by a JSON schema file. It checks that the caller may use the
+ * tool (scope {@code tools:<name>}), validates the arguments, runs the tool, logs the call and builds the result. Failures are returned as tool results with
  * {@code isError=true}, as MCP recommends, so the calling model can read and correct them.
  *
  * <p>Servers must switch off the MCP SDK's own input validation, which answers with plain text
@@ -36,6 +38,7 @@ public abstract class JsonSchemaTool {
     private final JsonMapper jsonMapper;
     private final ArgumentsValidator validator;
     private final Tool definition;
+    private final String requiredScope;
 
     /**
      * What a successful call produced.
@@ -50,6 +53,7 @@ public abstract class JsonSchemaTool {
     protected JsonSchemaTool(
             String name, String title, String description, ToolAnnotations annotations, JsonMapper jsonMapper) {
         this.jsonMapper = jsonMapper;
+        this.requiredScope = "tools:" + name;
         JsonNode schema = readSchema("tools/" + name + ".schema.json", jsonMapper);
         this.validator = new ArgumentsValidator(schema, jsonMapper);
         this.definition = new Tool.Builder()
@@ -75,6 +79,7 @@ public abstract class JsonSchemaTool {
         long start = System.nanoTime();
         String name = definition.name();
         try {
+            checkScope();
             Output output = run(validator.validate(request.arguments()));
             CallToolResult result = toResult(output.payload(), false);
             log.info("{} ok: {}, durationMs={}", name, output.logSummary(), elapsedMs(start));
@@ -88,6 +93,17 @@ public abstract class JsonSchemaTool {
             log.error("{} failed: code={}, durationMs={}",
                     name, ErrorCode.INTERNAL_ERROR, elapsedMs(start), exception);
             return failure(ErrorCode.INTERNAL_ERROR, "The tool failed unexpectedly.", Map.of());
+        }
+    }
+
+    /** Without a caller, the call is denied too. */
+    private void checkScope() {
+        Authentication caller = SecurityContextHolder.getContext().getAuthentication();
+        boolean allowed = caller != null && caller.isAuthenticated() && caller.getAuthorities().stream()
+                .anyMatch(authority -> ("SCOPE_" + requiredScope).equals(authority.getAuthority()));
+        if (!allowed) {
+            throw new ToolException(ErrorCode.FORBIDDEN, "The access token does not allow this tool.",
+                    Map.of("required_scope", requiredScope));
         }
     }
 

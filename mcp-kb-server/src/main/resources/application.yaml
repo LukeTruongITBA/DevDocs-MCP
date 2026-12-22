@@ -8,9 +8,18 @@ spring:
         version: 0.0.1
         # Must be explicit: the starter still defaults to the deprecated SSE transport.
         protocol: STREAMABLE
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${MCP_GOVERNANCE_URL:http://localhost:8093}
+          # Set explicitly, so that the server starts while mcp-governance is down.
+          jwk-set-uri: ${MCP_GOVERNANCE_URL:http://localhost:8093}/oauth2/jwks
+          # Refuses tokens that were issued for another server.
+          audiences: mcp-kb-server
 
 server:
-  # Loopback only, because /mcp has no authentication yet. Compose overrides this inside the container.
+  # Loopback only, because tokens travel over plain HTTP. Compose overrides this inside the container.
   address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8090}
 
