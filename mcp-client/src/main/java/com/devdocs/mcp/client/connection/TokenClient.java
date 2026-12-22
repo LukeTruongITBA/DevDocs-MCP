@@ -1,7 +1,9 @@
 package com.devdocs.mcp.client.connection;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Set;
 import org.springframework.http.MediaType;
@@ -29,9 +31,15 @@ class TokenClient {
         McpClientProperties.Token token = properties.token();
         this.restClient = RestClient.builder()
                 .baseUrl(token.url())
-                .defaultHeaders(headers -> headers.setBasicAuth(token.clientId(), token.clientSecret()))
+                .defaultHeaders(headers -> headers.setBasicAuth(
+                        encode(token.clientId()), encode(token.clientSecret())))
                 .requestFactory(requestFactory)
                 .build();
+    }
+
+    /** OAuth 2.0 requires this for the credentials in the header (RFC 6749, section 2.3.1). */
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     /**

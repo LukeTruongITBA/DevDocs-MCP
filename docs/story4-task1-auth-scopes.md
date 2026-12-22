@@ -71,12 +71,12 @@ Send it with every MCP request as `Authorization: Bearer <token>`. A denied call
 
 ## 6. Automated tests
 
-`.\mvnw.cmd verify` runs **169 tests, 0 failures** (2026-12-22): 13 in `mcp-governance`, 52 in `mcp-kb-server`, 57 in `mcp-tools` and 47 in `mcp-client`. These cover this task:
+`.\mvnw.cmd verify` runs **173 tests, 0 failures** (2026-12-22): 15 in `mcp-governance`, 52 in `mcp-kb-server`, 57 in `mcp-tools` and 49 in `mcp-client`. These cover this task:
 
 | Path | Tests |
 |---|---|
-| Success | `issuesSignedTokenForOneServerWithTheRequestedScopeOnly`, `allowsCallWithTheScopeOfTheTool`, `asksForTokenForOneServerWithItsScopes`, `replacesTokenBeforeItExpiresAndKeepsTheSession` |
-| Failure | `deniesCallOutsideTheScopeOfTheToken`, `refusesRequestWithoutValidToken`, `givesNoScopeThatWasNotAskedFor`, `refusesUnknownScopesAndServers`, `refusesWrongSecret`, `doesNotStartWithWeakSecret`, `offersNothingElse`, `listensOnLoopbackOnly` |
+| Success | `issuesSignedTokenForOneServerWithTheRequestedScopeOnly`, `allowsCallWithTheScopeOfTheTool`, `asksForTokenForOneServerWithItsScopes`, `encodesSpecialCharactersInTheSecret`, `replacesTokenBeforeItExpiresAndKeepsTheSession` |
+| Failure | `deniesCallOutsideTheScopeOfTheToken`, `refusesRequestWithoutValidToken`, `givesNoScopeThatWasNotAskedFor`, `refusesUnknownScopesAndServers`, `refusesWrongSecret`, `doesNotStartWithWeakSecret`, `offersNothingElse`, `doesNotPretendToRevokeOrLookUpTokens`, `listensOnLoopbackOnly` |
 
 Both servers run the same tests from [`AccessControlContract`](../mcp-common/src/test/java/com/devdocs/mcp/common/AccessControlContract.java).
 
@@ -118,7 +118,7 @@ Tokens and the client secret are not logged.
 ## 9. Limitations
 
 - Tokens and the client secret travel over plain HTTP. All ports are therefore reachable from this computer only. Any other use needs HTTPS.
-- An issued token cannot be revoked. It stays valid for up to 5 minutes, and servers accept it for about one minute more, to allow for clock differences.
+- An issued token cannot be revoked, and `mcp-governance` offers no endpoint for it. The token stays valid for up to 5 minutes, and servers accept it for about one minute more, to allow for clock differences.
 - There is one registered client, `mcp-client`. People cannot sign in, and MCP clients that expect to discover the authorization server and register themselves are not supported.
 - `resource` is the name of the server, such as `mcp-tools`. RFC 8707 asks for a URL, but the servers have different URLs inside and outside Docker.
 - A denied tool call is a tool result and not HTTP status 403, so that the calling model can read the reason, as for every other error.

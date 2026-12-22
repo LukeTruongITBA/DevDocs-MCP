@@ -32,9 +32,13 @@ class ServerSession implements AutoCloseable {
     private volatile AccessToken token;
 
     private ServerSession(
-            URI serverUrl, Supplier<AccessToken> tokens, HttpClient httpClient, Duration requestTimeout) {
+            URI serverUrl,
+            Supplier<AccessToken> tokens,
+            AccessToken token,
+            HttpClient httpClient,
+            Duration requestTimeout) {
         this.tokens = tokens;
-        this.token = tokens.get();
+        this.token = token;
         // The SDK would replace the path of the server URL with "/mcp".
         String endpoint = serverUrl.toString().replaceFirst("/+$", "") + "/mcp";
         this.httpClient = httpClient;
@@ -43,7 +47,7 @@ class ServerSession implements AutoCloseable {
                 .endpoint(endpoint)
                 .clientBuilder(new FixedHttpClient(httpClient))
                 .httpRequestCustomizer((request, method, uri, body, context) ->
-                        request.setHeader("Authorization", "Bearer " + token.value()))
+                        request.setHeader("Authorization", "Bearer " + this.token.value()))
                 .build();
         this.client = McpClient.sync(transport)
                 .clientInfo(CLIENT_INFO)
@@ -59,11 +63,13 @@ class ServerSession implements AutoCloseable {
      */
     static ServerSession open(
             URI serverUrl, Supplier<AccessToken> tokens, Duration connectTimeout, Duration requestTimeout) {
+        // First, because nobody would shut down the HTTP client if there is no token.
+        AccessToken token = tokens.get();
         HttpClient httpClient = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(connectTimeout)
                 .build();
-        ServerSession session = new ServerSession(serverUrl, tokens, httpClient, requestTimeout);
+        ServerSession session = new ServerSession(serverUrl, tokens, token, httpClient, requestTimeout);
         try {
             session.client.initialize();
             return session;

@@ -14,6 +14,7 @@ import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.Socket;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -27,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -40,7 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
 @ExtendWith(OutputCaptureExtension.class)
 class McpGovernanceApplicationTest {
 
-    static final String SECRET = "test-secret-that-is-not-used-anywhere-else";
+    /** With characters that have a meaning in URL encoding, as in a Base64 secret. */
+    static final String SECRET = "test-secret+that/is%41not-used-anywhere-else=";
     private static final String TOKEN_FOR_TOOLS = "grant_type=client_credentials&resource=mcp-tools";
 
     @Value("${local.server.port}")
@@ -120,6 +123,15 @@ class McpGovernanceApplicationTest {
         assertThat(get("/login").statusCode()).isBetween(401, 404);
     }
 
+    /** Nothing remembers the issued tokens, so an answer would be wrong: "revoked" tokens would keep working. */
+    @ParameterizedTest
+    @ValueSource(strings = {"/oauth2/revoke", "/oauth2/introspect"})
+    void doesNotPretendToRevokeOrLookUpTokens(String path) throws Exception {
+        String token = jsonMapper.readTree(requestToken(TOKEN_FOR_TOOLS, SECRET).body()).path("access_token").asString();
+
+        assertThat(post(path, "token=" + token, SECRET).statusCode()).isBetween(401, 404);
+    }
+
     /** Tokens travel over plain HTTP, so other machines must not reach the service. */
     @Test
     void listensOnLoopbackOnly() throws Exception {
@@ -149,9 +161,14 @@ class McpGovernanceApplicationTest {
     }
 
     private HttpResponse<String> requestToken(String form, String secret) throws Exception {
+        return post("/oauth2/token", form, secret);
+    }
+
+    private HttpResponse<String> post(String path, String form, String secret) throws Exception {
         String credentials = Base64.getEncoder()
-                .encodeToString(("mcp-client:" + secret).getBytes(StandardCharsets.UTF_8));
-        return send(HttpRequest.newBuilder(uri("/oauth2/token"))
+                .encodeToString(("mcp-client:" + URLEncoder.encode(secret, StandardCharsets.UTF_8))
+                        .getBytes(StandardCharsets.UTF_8));
+        return send(HttpRequest.newBuilder(uri(path))
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .header("Authorization", "Basic " + credentials)
                 .POST(HttpRequest.BodyPublishers.ofString(form)));

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -181,8 +182,11 @@ class ServerConnectionTest {
         assertThat(requests).hasValueLessThan(10);
     }
 
-    @Test
-    void doesNotPileUpHttpClientsDuringAnOutage() {
+    /** Without tokens, mcp-governance is down. With tokens, only the server is. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, Integer.MAX_VALUE})
+    void doesNotPileUpHttpClientsDuringAnOutage(int availableTokens) {
+        tokens.available = availableTokens;
         connection.check();
         long before = httpClientThreads();
 

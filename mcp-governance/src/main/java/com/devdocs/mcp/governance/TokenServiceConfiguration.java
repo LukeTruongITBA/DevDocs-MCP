@@ -13,6 +13,7 @@ import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
 import org.springframework.security.authentication.event.AbstractAuthenticationFailureEvent;
 import org.springframework.security.authentication.event.AuthenticationFailureBadCredentialsEvent;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -33,11 +34,16 @@ class TokenServiceConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(TokenServiceConfiguration.class);
 
+    /**
+     * Only the endpoints that are used. The others that Spring Security brings along, such as revocation,
+     * would give wrong answers, because {@link StatelessAuthorizationService} remembers no token.
+     */
     @Bean
     @Order(1)
     SecurityFilterChain tokenEndpoints(HttpSecurity http) {
         return http
-                .oauth2AuthorizationServer(server -> http.securityMatcher(server.getEndpointsMatcher()))
+                .securityMatcher("/oauth2/token", "/oauth2/jwks")
+                .oauth2AuthorizationServer(Customizer.withDefaults())
                 .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .build();

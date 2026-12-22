@@ -77,7 +77,7 @@ Result while `mcp-tools` is down (shortened):
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-client -am verify` runs **47 tests, 0 failures** (2026-12-22). Most use real MCP servers that the tests start and stop on a local port.
+`.\mvnw.cmd -pl mcp-client -am verify` runs **49 tests, 0 failures** (2026-12-22). Most use real MCP servers that the tests start and stop on a local port.
 
 | Path | Tests |
 |---|---|

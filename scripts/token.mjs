@@ -13,10 +13,12 @@ try {
 }
 
 export async function getToken(server, scope) {
+  // OAuth 2.0 requires URL encoding for the credentials in the header.
+  const credentials = btoa(`mcp-client:${encodeURIComponent(process.env.MCP_CLIENT_SECRET ?? "")}`);
   const url = `http://localhost:${process.env.MCP_GOVERNANCE_PORT ?? 8093}/oauth2/token`;
   const response = await fetch(url, {
     method: "POST",
-    headers: { Authorization: `Basic ${btoa(`mcp-client:${process.env.MCP_CLIENT_SECRET}`)}` },
+    headers: { Authorization: `Basic ${credentials}` },
     body: new URLSearchParams({ grant_type: "client_credentials", resource: server, ...(scope && { scope }) }),
   });
   const answer = await response.json();

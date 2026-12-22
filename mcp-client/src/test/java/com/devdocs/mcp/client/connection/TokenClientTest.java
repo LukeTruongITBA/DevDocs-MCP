@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -25,6 +27,17 @@ class TokenClientTest {
                     "grant_type=client_credentials&resource=mcp-tools&scope=tools:web_search");
             // "mcp-client:test-secret" in Base64
             assertThat(governance.credentials()).containsExactly("Basic bWNwLWNsaWVudDp0ZXN0LXNlY3JldA==");
+        }
+    }
+
+    /** mcp-governance decodes the credentials, as OAuth 2.0 requires (RFC 6749, section 2.3.1). */
+    @Test
+    void encodesSpecialCharactersInTheSecret() {
+        try (TestGovernance governance = new TestGovernance()) {
+            client(governance.url(), "a+b/c%41=").fetch("mcp-tools", Set.of());
+
+            assertThat(governance.credentials()).containsExactly("Basic " + Base64.getEncoder()
+                    .encodeToString("mcp-client:a%2Bb%2Fc%2541%3D".getBytes(StandardCharsets.UTF_8)));
         }
     }
 
@@ -71,8 +84,12 @@ class TokenClientTest {
     }
 
     private static TokenClient client(URI url) {
+        return client(url, "test-secret");
+    }
+
+    private static TokenClient client(URI url, String secret) {
         return new TokenClient(new McpClientProperties(Map.of(),
-                new McpClientProperties.Token(url, "mcp-client", "test-secret"),
+                new McpClientProperties.Token(url, "mcp-client", secret),
                 Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ofSeconds(1)));
     }
 }
