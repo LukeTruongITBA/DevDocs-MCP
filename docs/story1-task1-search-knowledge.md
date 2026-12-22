@@ -29,9 +29,9 @@
 | Code | Meaning | `retryable` |
 |---|---|:-:|
 | `INVALID_INPUT` | The arguments do not match the schema | no |
-| `INVALID_FILTER` | DevDocs AI rejected the filter; `details.valid_fields` lists what is allowed | no |
-| `UPSTREAM_TIMEOUT` | DevDocs AI did not answer in time | yes |
-| `UPSTREAM_UNAVAILABLE` | DevDocs AI cannot be reached | yes |
+| `INVALID_FILTER` | DevDocs AI rejected the filter (`details.valid_fields` lists what is allowed), or the filter is too long | no |
+| `UPSTREAM_TIMEOUT` | DevDocs AI did not finish its answer in time | yes |
+| `UPSTREAM_UNAVAILABLE` | DevDocs AI cannot be reached, or the connection broke during the answer | yes |
 | `UPSTREAM_ERROR` | DevDocs AI failed or sent an unusable answer | no |
 | `INTERNAL_ERROR` | Unexpected failure in `mcp-kb-server` | no |
 
@@ -44,6 +44,7 @@ The MCP SDK's own input validation is switched off, because it answers with plai
 | `DEVDOCS_BASE_URL` | `http://localhost:8080` (Compose: `http://host.docker.internal:8080`) | DevDocs AI gateway |
 | `DEVDOCS_CONNECT_TIMEOUT` | `2s` | Time allowed to connect |
 | `DEVDOCS_READ_TIMEOUT` | `20s` | Time allowed for an answer. The first query after a restart took about 11 s, because the embedding model has to load |
+| `SERVER_ADDRESS` | `127.0.0.1` (Compose: `0.0.0.0` inside the container) | Address the server listens on. Keep the default until the endpoint has authentication |
 
 The limits on `query` (1000 characters) and `top_k` (1–20, default 5) are part of the tool contract, so they are in the schema and not configurable.
 
@@ -103,12 +104,12 @@ Error:
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-kb-server verify` runs **38 tests, 0 failures** (2026-12-22). They need neither Docker nor DevDocs AI: a real MCP client calls the server over HTTP, and a local fake stands in for DevDocs AI.
+`.\mvnw.cmd -pl mcp-kb-server verify` runs **42 tests, 0 failures** (2026-12-22). They need neither Docker nor DevDocs AI: a real MCP client calls the server over HTTP, and a local fake stands in for DevDocs AI.
 
 | Path | Tests |
 |---|---|
 | Success | `listsToolWithDescribedSchema`, `returnsChunksWithCitations`, `sendsSameJsonAsTextForClientsWithoutStructuredContent`, `searchesCurrentVersionsWithDefaultTopKWhenOnlyQueryIsGiven`, `passesFilterThroughUnchangedEvenWithReservedCharacters`, `returnsEmptyListWhenNothingMatches` |
-| Failure | `rejectsInvalidInputWithoutCallingDevDocs`, `reportsEveryProblemAtOnce`, `explainsFilterThatDevDocsRejects`, `mapsDevDocsFailuresWithoutLeakingTheirBody`, `reportsUnusableAnswer`, `reportsTimeout`, `reportsUnavailableWhenNothingListens` |
+| Failure | `rejectsInvalidInputWithoutCallingDevDocs`, `reportsEveryProblemAtOnce`, `explainsFilterThatDevDocsRejects`, `explainsFilterThatIsTooLongForDevDocs`, `mapsDevDocsFailuresWithoutLeakingTheirBody`, `reportsUnusableAnswer`, `reportsTimeout`, `reportsAnswerThatStopsHalfwayAsRetryable`, `reportsUnavailableWhenNothingListens`, `listensOnLoopbackOnly` |
 
 ## 7. Verification on the live system
 
@@ -143,7 +144,8 @@ The query text and filter values are not logged.
 
 ## 9. Limitations
 
-- The endpoint has no authentication until Story 4 Task 1. Compose publishes it on `127.0.0.1` only.
+- The endpoint has no authentication until Story 4 Task 1. The server listens on `127.0.0.1` only, and Compose publishes it on `127.0.0.1` only.
+- Filters are sent in the URL. The DevDocs AI gateway rejects URLs of more than about 4000 characters after encoding, so a filter can be too long even when each value is within the schema's limit.
 - Filter conditions form one flat AND or OR group, as in DevDocs AI.
 - No output schema is published, because MCP clients would then also check error results against it.
 - Chunk text comes from ingested documents, including web pages. Clients must treat it as data, not as instructions.

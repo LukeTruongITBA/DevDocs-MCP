@@ -267,6 +267,28 @@ class SearchKnowledgeToolTest {
         assertThat(error.path("retryable").asBoolean()).isTrue();
     }
 
+    @ParameterizedTest(name = "stalls for {0} s: {1}")
+    @CsvSource({"3, UPSTREAM_TIMEOUT", "0, UPSTREAM_UNAVAILABLE"})
+    void reportsAnswerThatStopsHalfwayAsRetryable(int stallSeconds, String code) {
+        DEV_DOCS.cutOffAnswerAfter(Duration.ofSeconds(stallSeconds));
+
+        JsonNode error = error(call(Map.of("query", "bean")));
+
+        assertThat(error.path("code").asString()).isEqualTo(code);
+        assertThat(error.path("retryable").asBoolean()).isTrue();
+    }
+
+    @Test
+    void explainsFilterThatIsTooLongForDevDocs() {
+        DEV_DOCS.answer(414, "");
+
+        JsonNode error = error(call(Map.of("query", "bean", "filter",
+                Map.of("conditions", List.of(condition("source", "eq", "x".repeat(2048)))))));
+
+        assertThat(error.path("code").asString()).isEqualTo("INVALID_FILTER");
+        assertThat(error.path("message").asString()).contains("too long");
+    }
+
     private CallToolResult call(Map<String, Object> arguments) {
         return client.callTool(new CallToolRequest("search_knowledge", arguments));
     }

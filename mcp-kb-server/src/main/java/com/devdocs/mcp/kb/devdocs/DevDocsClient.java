@@ -3,10 +3,12 @@ package com.devdocs.mcp.kb.devdocs;
 import com.devdocs.mcp.kb.search.ErrorCode;
 import com.devdocs.mcp.kb.search.SearchKnowledgeException;
 import com.devdocs.mcp.kb.search.SearchRequest;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,7 +16,6 @@ import java.util.Map;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -28,6 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class DevDocsClient {
 
     private final RestClient restClient;
+    private final Duration readTimeout;
     private final JsonMapper jsonMapper;
 
     public DevDocsClient(DevDocsProperties properties, JsonMapper jsonMapper) {
@@ -40,6 +42,7 @@ public class DevDocsClient {
                 .baseUrl(properties.baseUrl())
                 .requestFactory(requestFactory)
                 .build();
+        this.readTimeout = properties.readTimeout();
         this.jsonMapper = jsonMapper;
     }
 
@@ -49,6 +52,7 @@ public class DevDocsClient {
      * @throws SearchKnowledgeException when DevDocs AI rejects the request, fails or cannot be reached
      */
     public RetrieveResponse retrieve(SearchRequest request) {
+        long start = System.nanoTime();
         RetrieveResponse response;
         try {
             response = restClient.post()
@@ -60,10 +64,9 @@ public class DevDocsClient {
                     .body(RetrieveResponse.class);
         } catch (RestClientResponseException exception) {
             throw fromStatus(exception);
-        } catch (ResourceAccessException exception) {
-            throw fromConnectionFailure(exception);
         } catch (RestClientException exception) {
-            throw unusableAnswer(exception);
+            boolean outOfTime = System.nanoTime() - start >= readTimeout.toNanos();
+            throw fromFailedExchange(exception, outOfTime);
         }
         if (response == null || response.rerankedResults() == null
                 || response.rerankedResults().stream().anyMatch(result -> result.chunk() == null)) {
@@ -87,6 +90,11 @@ public class DevDocsClient {
         int status = exception.getStatusCode().value();
         if (status == 400) {
             return fromBadRequest(exception);
+        }
+        if (status == 414) {
+            // Filters travel in the URL, and the gateway limits its length.
+            return new SearchKnowledgeException(ErrorCode.INVALID_FILTER,
+                    "The filter is too long. Use fewer conditions or shorter values.", exception);
         }
         if (status == 504) {
             return new SearchKnowledgeException(ErrorCode.UPSTREAM_TIMEOUT,
@@ -119,15 +127,29 @@ public class DevDocsClient {
                 "The filter is not valid. See details.", details);
     }
 
-    private static SearchKnowledgeException fromConnectionFailure(ResourceAccessException exception) {
+    /**
+     * The connection can fail before the answer starts or while it is being read. RestClient reports
+     * these with different exceptions, but both have the I/O error as a cause. Without one, the answer
+     * arrived completely and could not be understood.
+     *
+     * @param outOfTime whether the read timeout has passed. When it ends the reading of an answer, the
+     *                  exception only says that the stream was closed.
+     */
+    private static SearchKnowledgeException fromFailedExchange(RestClientException exception, boolean outOfTime) {
+        boolean connectionFailed = false;
+        boolean timedOut = outOfTime;
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
-            if (cause instanceof HttpTimeoutException && !(cause instanceof HttpConnectTimeoutException)) {
-                return new SearchKnowledgeException(ErrorCode.UPSTREAM_TIMEOUT,
-                        "DevDocs AI did not answer in time.", exception);
-            }
+            connectionFailed |= cause instanceof IOException;
+            timedOut |= cause instanceof HttpTimeoutException && !(cause instanceof HttpConnectTimeoutException);
         }
-        return new SearchKnowledgeException(ErrorCode.UPSTREAM_UNAVAILABLE,
-                "DevDocs AI is not available.", exception);
+        if (!connectionFailed) {
+            return unusableAnswer(exception);
+        }
+        return timedOut
+                ? new SearchKnowledgeException(ErrorCode.UPSTREAM_TIMEOUT,
+                        "DevDocs AI did not answer in time.", exception)
+                : new SearchKnowledgeException(ErrorCode.UPSTREAM_UNAVAILABLE,
+                        "DevDocs AI is not available.", exception);
     }
 
     private static SearchKnowledgeException unusableAnswer(Throwable cause) {

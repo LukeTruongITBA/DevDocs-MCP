@@ -23,6 +23,7 @@ class FakeDevDocs implements AutoCloseable {
     private volatile int status;
     private volatile String body;
     private volatile Duration delay;
+    private volatile boolean cutOff;
 
     FakeDevDocs() throws IOException {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
@@ -35,11 +36,19 @@ class FakeDevDocs implements AutoCloseable {
                         query == null ? List.of() : Arrays.stream(query.split("&"))
                                 .map(pair -> URLDecoder.decode(pair, StandardCharsets.UTF_8)).toList(),
                         new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
-                Thread.sleep(delay);
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
-                exchange.sendResponseHeaders(status, bytes.length);
-                exchange.getResponseBody().write(bytes);
+                if (cutOff) {
+                    // Announces more bytes than it sends, then stalls and closes the connection.
+                    exchange.sendResponseHeaders(status, bytes.length + 100);
+                    exchange.getResponseBody().write(bytes);
+                    exchange.getResponseBody().flush();
+                    Thread.sleep(delay);
+                } else {
+                    Thread.sleep(delay);
+                    exchange.sendResponseHeaders(status, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                }
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             }
@@ -52,11 +61,19 @@ class FakeDevDocs implements AutoCloseable {
         this.status = status;
         this.body = body;
         this.delay = Duration.ZERO;
+        this.cutOff = false;
     }
 
     void answerAfter(Duration delay) {
         answer(200, "{}");
         this.delay = delay;
+    }
+
+    /** Sends the start of an answer, waits, then drops the connection. */
+    void cutOffAnswerAfter(Duration delay) {
+        answer(200, "{\"rerankedResults\":[");
+        this.delay = delay;
+        this.cutOff = true;
     }
 
     List<Received> requests() {

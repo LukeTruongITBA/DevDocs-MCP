@@ -11,6 +11,8 @@ services:
         MODULE: mcp-kb-server
     restart: unless-stopped
     environment:
+      # All interfaces of the container. The host port below stays on 127.0.0.1.
+      SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: 8090
       DEVDOCS_BASE_URL: ${DEVDOCS_BASE_URL:-http://host.docker.internal:8080}
       DEVDOCS_CONNECT_TIMEOUT: ${DEVDOCS_CONNECT_TIMEOUT:-2s}

@@ -49,7 +49,7 @@ One service without Docker (needs Java 21):
 
 Check it at `http://localhost:8090/actuator/health`. The MCP endpoint of both servers is `/mcp`.
 
-> The MCP endpoints have no authentication until Story 4 Task 1 is done, so Compose publishes the ports on `127.0.0.1` only.
+> The MCP endpoints have no authentication until Story 4 Task 1 is done, so Compose publishes the ports on `127.0.0.1` only. Without Docker, `mcp-kb-server` also listens on `127.0.0.1` only; the other services have no such default yet.
 
 ## Test
 

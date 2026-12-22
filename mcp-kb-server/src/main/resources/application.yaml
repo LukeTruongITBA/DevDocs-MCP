@@ -10,6 +10,8 @@ spring:
         protocol: STREAMABLE
 
 server:
+  # Loopback only, because /mcp has no authentication yet. Compose overrides this inside the container.
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8090}
 
 management:
