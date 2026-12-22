@@ -37,6 +37,16 @@ class RateLimiterTest {
     }
 
     @Test
+    void allowsNoCallsDuringPause() {
+        limiter.pause(Duration.ofSeconds(100));
+        limiter.pause(Duration.ofSeconds(10));
+        advance(40);
+        assertThat(limiter.tryAcquire()).isEqualTo(Duration.ofSeconds(60));
+        advance(60);
+        assertThat(limiter.tryAcquire()).isZero();
+    }
+
+    @Test
     void refusesLimitBelowOne() {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new RateLimiter(0, Duration.ofSeconds(60), now::get));

@@ -10,7 +10,7 @@ The scope is Task 1 of Stories 1–4. `mcp-kb-server` offers the `search_knowled
 |---|---|---:|---|
 | **Story 1** – `search_knowledge` tool | `mcp-kb-server` | 8090 | Implemented, demo pending: [record](docs/story1-task1-search-knowledge.md) |
 | **Story 2** – client connection and capability handshake | `mcp-client` | 8091 | Planned |
-| **Story 3** – web search server | `mcp-tools` | 8092 | Implemented, live search and demo pending: [record](docs/story3-task1-web-search.md) |
+| **Story 3** – web search server | `mcp-tools` | 8092 | Implemented, demo pending: [record](docs/story3-task1-web-search.md) |
 | **Story 4** – authentication and per-tool scopes | `mcp-governance` | 8093 | Planned |
 
 ## Architecture

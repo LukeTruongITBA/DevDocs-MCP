@@ -32,6 +32,11 @@ class TavilyClient {
         this.upstream = new UpstreamClient("The web search provider",
                 properties.baseUrl(), properties.connectTimeout(), properties.readTimeout());
         this.apiKey = properties.apiKey() == null ? "" : properties.apiKey().strip();
+        // The HTTP client would reject such a key with an exception that contains it.
+        if (!apiKey.matches("[\\x21-\\x7E]*")) {
+            throw new IllegalStateException("TAVILY_API_KEY contains a space, a line break or another character "
+                    + "that cannot be part of a key. Copy the key again.");
+        }
         log.info("Web search uses Tavily {}", apiKey.isEmpty() ? "in keyless mode" : "with an API key");
     }
 
