@@ -29,7 +29,15 @@ services:
         MODULE: mcp-client
     restart: unless-stopped
     environment:
+      # All interfaces of the container. The host port below stays on 127.0.0.1.
+      SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: 8091
+      # No depends_on: the client connects to each server as soon as it is up.
+      MCP_KB_SERVER_URL: http://mcp-kb-server:8090
+      MCP_TOOLS_URL: http://mcp-tools:8092
+      MCP_CONNECT_TIMEOUT: ${MCP_CONNECT_TIMEOUT:-3s}
+      MCP_REQUEST_TIMEOUT: ${MCP_REQUEST_TIMEOUT:-10s}
+      MCP_CHECK_INTERVAL: ${MCP_CHECK_INTERVAL:-10s}
     ports:
       - "127.0.0.1:${MCP_CLIENT_PORT:-8091}:8091"
 

@@ -3,6 +3,8 @@ spring:
     name: mcp-client
 
 server:
+  # Loopback only, because the API has no authentication yet. Compose overrides this inside the container.
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8091}
 
 management:
@@ -10,3 +12,18 @@ management:
     web:
       exposure:
         include: health,info
+
+logging:
+  level:
+    # Both print a stack trace when a session with a dead server is closed.
+    # ServerConnection logs every outage itself.
+    io.modelcontextprotocol.spec.McpTransport: error
+    reactor.core.publisher.Operators: off
+
+mcp-client:
+  servers:
+    mcp-kb-server: ${MCP_KB_SERVER_URL:http://localhost:8090}
+    mcp-tools: ${MCP_TOOLS_URL:http://localhost:8092}
+  connect-timeout: ${MCP_CONNECT_TIMEOUT:3s}
+  request-timeout: ${MCP_REQUEST_TIMEOUT:10s}
+  check-interval: ${MCP_CHECK_INTERVAL:10s}

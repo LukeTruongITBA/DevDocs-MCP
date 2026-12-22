@@ -40,5 +40,7 @@ jobs:
         run: |
           node scripts/inspector-check.mjs mcp-kb-server
           node scripts/inspector-check.mjs mcp-tools
+      - name: Check that mcp-client survives the outage of a server
+        run: node scripts/client-check.mjs --outage
       - if: failure()
         run: docker compose logs --no-color

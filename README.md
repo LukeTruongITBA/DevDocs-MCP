@@ -4,18 +4,18 @@ MCP services on top of the [DevDocs AI](https://github.com/LukeTruongITBA/DevDoc
 
 ## Status
 
-The scope is Task 1 of Stories 1–4. `mcp-kb-server` offers the `search_knowledge` tool and `mcp-tools` offers the `web_search` tool. The other two services are only a skeleton: they start and report health.
+The scope is Task 1 of Stories 1–4. `mcp-kb-server` offers the `search_knowledge` tool, `mcp-tools` offers the `web_search` tool, and `mcp-client` keeps a connection to both. `mcp-governance` is only a skeleton: it starts and reports health.
 
 | Story – Task 1 | Service | Port | Status |
 |---|---|---:|---|
 | **Story 1** – `search_knowledge` tool | `mcp-kb-server` | 8090 | Implemented, demo pending: [record](docs/story1-task1-search-knowledge.md) |
-| **Story 2** – client connection and capability handshake | `mcp-client` | 8091 | Planned |
+| **Story 2** – client connection and capability handshake | `mcp-client` | 8091 | Implemented, demo pending: [record](docs/story2-task1-client-connections.md) |
 | **Story 3** – web search server | `mcp-tools` | 8092 | Implemented, demo pending: [record](docs/story3-task1-web-search.md) |
 | **Story 4** – authentication and per-tool scopes | `mcp-governance` | 8093 | Planned |
 
 ## Architecture
 
-The diagram shows the target design. Only the arrows to DevDocs AI and to the web search API are implemented so far.
+The diagram shows the target design. Everything except `mcp-governance` is implemented so far.
 
 ```mermaid
 flowchart LR
@@ -28,7 +28,7 @@ flowchart LR
 
 DevDocs AI runs separately and is used as a black box through its REST API. The module `mcp-common` holds the code shared by the MCP servers: input validation, structured errors and calls to other services.
 
-**Stack:** Java 21, Spring Boot 4.2, Spring AI 2.1 (MCP starters), Maven, Docker Compose.
+**Stack:** Java 21, Spring Boot 4.2, Spring AI 2.1 (MCP), Maven, Docker Compose.
 
 ## Run
 
@@ -52,9 +52,9 @@ java -jar mcp-kb-server/target/mcp-kb-server.jar
 
 This way `.env` is not read: set variables such as `TAVILY_API_KEY` in the shell instead.
 
-Check it at `http://localhost:8090/actuator/health`. The MCP endpoint of both servers is `/mcp`.
+Check it at `http://localhost:8090/actuator/health`. The MCP endpoint of both servers is `/mcp`. `http://localhost:8091/api/servers` shows whether `mcp-client` is connected to them.
 
-> The MCP endpoints have no authentication until Story 4 Task 1 is done, so Compose publishes the ports on `127.0.0.1` only. Without Docker, `mcp-kb-server` and `mcp-tools` also listen on `127.0.0.1` only; the other two services have no such default yet.
+> The MCP endpoints have no authentication until Story 4 Task 1 is done, so Compose publishes the ports on `127.0.0.1` only. Without Docker, all services except `mcp-governance` also listen on `127.0.0.1` only.
 
 ## Test
 
@@ -69,7 +69,13 @@ node scripts/inspector-check.mjs mcp-kb-server --live
 node scripts/inspector-check.mjs mcp-tools --live
 ```
 
-CI runs the tests on every pull request and on `main`. It also builds the Compose stack, checks the health of every service and runs both Inspector checks without `--live`.
+With the Compose stack running, check `mcp-client`. `--outage` stops the `mcp-tools` container for a moment and starts it again:
+
+```powershell
+node scripts/client-check.mjs --outage
+```
+
+CI runs the tests on every pull request and on `main`. It also builds the Compose stack, checks the health of every service and runs both Inspector checks without `--live` and the check of `mcp-client`.
 
 ## Configuration
 
@@ -86,6 +92,9 @@ CI runs the tests on every pull request and on `main`. It also builds the Compos
 | `WEB_SEARCH_REQUESTS_PER_MINUTE` | `20` | Searches allowed in any 60 seconds, over all clients |
 | `WEB_SEARCH_CONNECT_TIMEOUT` | `3s` | Time allowed to connect to Tavily |
 | `WEB_SEARCH_READ_TIMEOUT` | `15s` | Time allowed for a Tavily answer |
+| `MCP_CONNECT_TIMEOUT` | `3s` | Time allowed for `mcp-client` to connect to a server |
+| `MCP_REQUEST_TIMEOUT` | `10s` | Time allowed for an MCP handshake or ping |
+| `MCP_CHECK_INTERVAL` | `10s` | Pause between two checks of a server |
 
 Secrets go only in `.env`, which is git-ignored.
 

@@ -133,7 +133,7 @@ The query, the API key and Tavily's error text are not logged.
 
 | Item | Status |
 |---|---|
-| Reviewed and merged to `main` | ⏳ Reviewed automatically, in its pull request |
+| Reviewed and merged to `main` | ✅ Merged through [pull request 2](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/2) after an automated review. ⏳ Whether that counts as peer review in a solo project is to be confirmed by the professor |
 | Tests for success and failure paths | ✅ §6 |
 | No secrets; configuration documented | ✅ §4 |
 | Errors and key events logged | ✅ §8 |
