@@ -19,11 +19,14 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
         </dependency>
-        <!-- Validates tool arguments against the published JSON schema. Same version as the MCP SDK uses. -->
         <dependency>
-            <groupId>com.networknt</groupId>
-            <artifactId>json-schema-validator</artifactId>
-            <version>3.0.8</version>
+            <groupId>com.devdocs.mcp</groupId>
+            <artifactId>mcp-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.devdocs.mcp</groupId>
+            <artifactId>mcp-common</artifactId>
+            <type>test-jar</type>
         </dependency>
     </dependencies>
 

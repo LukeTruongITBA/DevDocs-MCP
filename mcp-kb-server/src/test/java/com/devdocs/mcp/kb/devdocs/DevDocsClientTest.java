@@ -3,8 +3,8 @@ package com.devdocs.mcp.kb.devdocs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
-import com.devdocs.mcp.kb.search.ErrorCode;
-import com.devdocs.mcp.kb.search.SearchKnowledgeException;
+import com.devdocs.mcp.common.ErrorCode;
+import com.devdocs.mcp.common.ToolException;
 import com.devdocs.mcp.kb.search.SearchRequest;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -26,7 +26,7 @@ class DevDocsClientTest {
                         Duration.ofSeconds(1), Duration.ofSeconds(1)),
                 JsonMapper.shared());
 
-        SearchKnowledgeException exception = catchThrowableOfType(SearchKnowledgeException.class,
+        ToolException exception = catchThrowableOfType(ToolException.class,
                 () -> client.retrieve(new SearchRequest("bean", SearchRequest.Filter.CURRENT_VERSIONS, 5)));
 
         assertThat(exception.code()).isEqualTo(ErrorCode.UPSTREAM_UNAVAILABLE);

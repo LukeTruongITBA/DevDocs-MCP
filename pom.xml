@@ -19,6 +19,7 @@
     <description>Epic 2: MCP services on top of the DevDocs AI knowledge base</description>
 
     <modules>
+        <module>mcp-common</module>
         <module>mcp-kb-server</module>
         <module>mcp-client</module>
         <module>mcp-tools</module>
@@ -38,6 +39,18 @@
                 <version>${spring-ai.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.devdocs.mcp</groupId>
+                <artifactId>mcp-common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.devdocs.mcp</groupId>
+                <artifactId>mcp-common</artifactId>
+                <version>${project.version}</version>
+                <type>test-jar</type>
+                <scope>test</scope>
             </dependency>
         </dependencies>
     </dependencyManagement>

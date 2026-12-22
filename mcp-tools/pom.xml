@@ -19,6 +19,15 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.devdocs.mcp</groupId>
+            <artifactId>mcp-common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.devdocs.mcp</groupId>
+            <artifactId>mcp-common</artifactId>
+            <type>test-jar</type>
+        </dependency>
     </dependencies>
 
     <build>

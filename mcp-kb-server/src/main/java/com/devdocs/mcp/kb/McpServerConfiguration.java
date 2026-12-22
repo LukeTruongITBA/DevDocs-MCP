@@ -15,10 +15,7 @@ class McpServerConfiguration {
 
     @Bean
     List<SyncToolSpecification> toolSpecifications(SearchKnowledgeTool searchKnowledge) {
-        return List.of(SyncToolSpecification.builder()
-                .tool(searchKnowledge.definition())
-                .callHandler((exchange, request) -> searchKnowledge.call(request))
-                .build());
+        return List.of(searchKnowledge.specification());
     }
 
     /**

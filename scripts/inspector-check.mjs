@@ -1,15 +1,19 @@
-// Checks mcp-kb-server with the MCP Inspector CLI.
+// Checks a server with the MCP Inspector CLI.
 //
-//   node scripts/inspector-check.mjs [--live] [url]
+//   node scripts/inspector-check.mjs [mcp-kb-server|mcp-tools] [--live] [url]
 //
-// Without --live, DevDocs AI may be down: only the contract and the error paths are checked.
-// With --live, DevDocs AI must be running with ingested documents.
+// The server is mcp-kb-server if none is named. Without --live, only the contract and the error
+// paths are checked. With --live, one real search runs too: mcp-kb-server then needs DevDocs AI with
+// ingested documents, and mcp-tools needs internet access and uses one Tavily credit.
 import { exec } from "node:child_process";
 
 const INSPECTOR = "@modelcontextprotocol/inspector@2.20.0";
 const args = process.argv.slice(2);
 const live = args.includes("--live");
-const url = args.find((arg) => !arg.startsWith("--")) ?? "http://localhost:8090/mcp";
+const PORTS = { "mcp-kb-server": 8090, "mcp-tools": 8092 };
+const positional = args.filter((arg) => !arg.startsWith("--"));
+const server = positional.find((arg) => arg in PORTS) ?? "mcp-kb-server";
+const url = positional.find((arg) => !(arg in PORTS)) ?? `http://localhost:${PORTS[server]}/mcp`;
 if (!/^https?:\/\/[\w.:[\]-]+\/[\w/-]*$/.test(url)) {
   console.error(`Not a valid server URL: ${url}`);
   process.exit(2);
@@ -31,37 +35,54 @@ function inspect(...cliArgs) {
   });
 }
 
+const { tool, limit, properties, liveCheck, isGoodResult } = {
+  "mcp-kb-server": {
+    tool: "search_knowledge",
+    limit: "top_k",
+    properties: "filter,query,top_k",
+    liveCheck: "a valid query returns chunks with citations",
+    isGoodResult: ({ content, citation }) => content && citation.source && citation.version,
+  },
+  "mcp-tools": {
+    tool: "web_search",
+    limit: "max_results",
+    properties: "max_results,query",
+    liveCheck: "a valid query returns titles, snippets and URLs labeled external and untrusted",
+    isGoodResult: ({ title, snippet, url: link, origin, trusted }) =>
+      title && snippet && /^https?:/.test(link) && origin === "external" && trusted === false,
+  },
+}[server];
+
 const call = (...toolArgs) =>
-  inspect("--method", "tools/call", "--tool-name", "search_knowledge",
-    ...toolArgs.flatMap((arg) => ["--tool-arg", arg]));
+  inspect("--method", "tools/call", "--tool-name", tool, ...toolArgs.flatMap((arg) => ["--tool-arg", arg]));
+
+function isInvalidInput(result, field) {
+  const error = result.structuredContent.error;
+  return result.isError && error.code === "INVALID_INPUT" && error.details.problems[0].field === field;
+}
 
 const checks = {
-  "tools/list shows search_knowledge with a described schema": async () => {
+  [`tools/list shows ${tool} with a described schema`]: async () => {
     const { tools } = await inspect("--method", "tools/list");
-    const tool = tools.find(({ name }) => name === "search_knowledge");
-    const { properties, required } = tool.inputSchema;
-    return Object.keys(properties).sort().join() === "filter,query,top_k"
-      && required.join() === "query"
-      && Object.values(properties).every(({ description }) => description);
+    const { inputSchema } = tools.find(({ name }) => name === tool);
+    return Object.keys(inputSchema.properties).sort().join() === properties
+      && inputSchema.required.join() === "query"
+      && Object.values(inputSchema.properties).every(({ description }) => description);
   },
-  "top_k above the limit returns INVALID_INPUT": async () => {
-    const result = await call("query=bean", "top_k=99");
-    const error = result.structuredContent.error;
-    return result.isError && error.code === "INVALID_INPUT" && error.details.problems[0].field === "/top_k";
-  },
-  "a missing query returns INVALID_INPUT": async () => {
-    const result = await call("top_k=3");
-    const error = result.structuredContent.error;
-    return result.isError && error.code === "INVALID_INPUT" && error.details.problems[0].field === "/query";
-  },
+  [`${limit} above the limit returns INVALID_INPUT`]: async () =>
+    isInvalidInput(await call("query=bean", `${limit}=99`), `/${limit}`),
+  "a missing query returns INVALID_INPUT": async () =>
+    isInvalidInput(await call(`${limit}=3`), "/query"),
 };
 
 if (live) {
-  checks["a valid query returns chunks with citations"] = async () => {
-    const result = await call("query=bean", "top_k=2");
+  checks[liveCheck] = async () => {
+    const result = await call("query=bean", `${limit}=2`);
+    if (result.isError) {
+      throw new Error(result.structuredContent.error.message);
+    }
     const { results, result_count: count } = result.structuredContent;
-    return !result.isError && count > 0 && count <= 2
-      && results.every(({ content, citation }) => content && citation.source && citation.version);
+    return count > 0 && count <= 2 && results.every(isGoodResult);
   };
 }
 

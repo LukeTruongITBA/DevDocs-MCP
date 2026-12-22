@@ -1,0 +1,20 @@
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "What to search for on the public web. Do not include personal or confidential data: the query is sent to an external search provider.",
+      "maxLength": 1000,
+      "pattern": "\\S"
+    },
+    "max_results": {
+      "type": "integer",
+      "description": "Maximum number of results to return, best match first.",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 5
+    }
+  },
+  "required": ["query"],
+  "additionalProperties": false
+}
