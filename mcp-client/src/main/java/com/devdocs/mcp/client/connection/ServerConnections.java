@@ -21,10 +21,13 @@ public class ServerConnections {
     private final ScheduledExecutorService scheduler;
 
     ServerConnections(McpClientProperties properties) {
+        TokenClient tokens = new TokenClient(properties);
         this.connections = properties.servers().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
                 .map(server -> new ServerConnection(server.getKey(), () -> ServerSession.open(
-                        server.getValue(), properties.connectTimeout(), properties.requestTimeout())))
+                        server.getValue().url(),
+                        () -> tokens.fetch(server.getKey(), server.getValue().scopes()),
+                        properties.connectTimeout(), properties.requestTimeout())))
                 .toList();
         this.checkIntervalMillis = properties.checkInterval().toMillis();
         this.scheduler = Executors.newScheduledThreadPool(

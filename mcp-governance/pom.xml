@@ -12,7 +12,14 @@
 
     <artifactId>mcp-governance</artifactId>
     <name>mcp-governance</name>
-    <description>Story 4: authentication and per-tool scopes</description>
+    <description>Story 4: issues the access tokens for the MCP servers</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-oauth2-authorization-server</artifactId>
+        </dependency>
+    </dependencies>
 
     <build>
         <finalName>mcp-governance</finalName>

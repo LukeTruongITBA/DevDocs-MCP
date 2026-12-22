@@ -2,6 +2,7 @@ package com.devdocs.mcp.client.connection;
 
 import com.devdocs.mcp.client.connection.ServerStatus.Server;
 import com.devdocs.mcp.client.connection.ServerStatus.State;
+import io.modelcontextprotocol.client.transport.McpHttpClientTransportAuthorizationException;
 import io.modelcontextprotocol.spec.McpSchema.InitializeResult;
 import java.net.ConnectException;
 import java.net.http.HttpTimeoutException;
@@ -97,6 +98,12 @@ class ServerConnection {
     private static String describe(Throwable exception) {
         if (exception instanceof Error) {
             return "The check failed inside mcp-client.";
+        }
+        if (exception instanceof TokenException) {
+            return exception.getMessage();
+        }
+        if (hasCause(exception, McpHttpClientTransportAuthorizationException.class)) {
+            return "The server refused the access token.";
         }
         if (hasCause(exception, ConnectException.class)) {
             return "The server cannot be reached.";

@@ -3,6 +3,8 @@ package com.devdocs.mcp.common;
 /** Error codes returned to MCP clients. They are part of the contract of every tool. */
 public enum ErrorCode {
 
+    /** The access token does not include the scope of the tool. */
+    FORBIDDEN(false),
     /** The arguments do not match the tool's JSON schema. */
     INVALID_INPUT(false),
     /** The arguments match the schema, but the search filter is not usable. */

@@ -28,6 +28,7 @@
 
 | Code | Meaning | `retryable` |
 |---|---|:-:|
+| `FORBIDDEN` | The access token does not include the scope `tools:search_knowledge` ([Story 4](story4-task1-auth-scopes.md)) | no |
 | `INVALID_INPUT` | The arguments do not match the schema | no |
 | `INVALID_FILTER` | DevDocs AI rejected the filter (`details.valid_fields` lists what is allowed), or the filter is too long | no |
 | `UPSTREAM_TIMEOUT` | DevDocs AI did not finish its answer in time | yes |
@@ -44,7 +45,8 @@ The MCP SDK's own input validation is switched off, because it answers with plai
 | `DEVDOCS_BASE_URL` | `http://localhost:8080` (Compose: `http://host.docker.internal:8080`) | DevDocs AI gateway |
 | `DEVDOCS_CONNECT_TIMEOUT` | `2s` | Time allowed to connect |
 | `DEVDOCS_READ_TIMEOUT` | `20s` | Time allowed for an answer. The first query after a restart took about 11 s, because the embedding model has to load |
-| `SERVER_ADDRESS` | `127.0.0.1` (Compose: `0.0.0.0` inside the container) | Address the server listens on. Keep the default until the endpoint has authentication |
+| `MCP_GOVERNANCE_URL` | `http://localhost:8093` (fixed in Compose) | Token service whose tokens are accepted |
+| `SERVER_ADDRESS` | `127.0.0.1` (Compose: `0.0.0.0` inside the container) | Address the server listens on. Keep the default: tokens travel over plain HTTP |
 
 The limits on `query` (1000 characters) and `top_k` (1–20, default 5) are part of the tool contract, so they are in the schema and not configurable.
 
@@ -104,24 +106,26 @@ Error:
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-kb-server -am verify` runs **42 tests, 0 failures** (2026-12-22). They need neither Docker nor DevDocs AI: a real MCP client calls the server over HTTP, and a local fake stands in for DevDocs AI.
+`.\mvnw.cmd -pl mcp-kb-server -am verify` runs **52 tests, 0 failures** (2026-12-22). They need neither Docker nor DevDocs AI: a real MCP client calls the server over HTTP, and a local fake stands in for DevDocs AI.
 
 | Path | Tests |
 |---|---|
-| Success | `listsToolWithDescribedSchema`, `returnsChunksWithCitations`, `sendsSameJsonAsTextForClientsWithoutStructuredContent`, `searchesCurrentVersionsWithDefaultTopKWhenOnlyQueryIsGiven`, `passesFilterThroughUnchangedEvenWithReservedCharacters`, `returnsEmptyListWhenNothingMatches` |
-| Failure | `rejectsInvalidInputWithoutCallingDevDocs`, `reportsEveryProblemAtOnce`, `explainsFilterThatDevDocsRejects`, `explainsFilterThatIsTooLongForDevDocs`, `mapsDevDocsFailuresWithoutLeakingTheirBody`, `reportsUnusableAnswer`, `reportsTimeout`, `reportsAnswerThatStopsHalfwayAsRetryable`, `reportsUnavailableWhenNothingListens`, `listensOnLoopbackOnly` |
+| Success | `listsToolWithDescribedSchema`, `returnsChunksWithCitations`, `sendsSameJsonAsTextForClientsWithoutStructuredContent`, `searchesCurrentVersionsWithDefaultTopKWhenOnlyQueryIsGiven`, `passesFilterThroughUnchangedEvenWithReservedCharacters`, `returnsEmptyListWhenNothingMatches`, `allowsCallWithTheScopeOfTheTool` |
+| Failure | `deniesCallOutsideTheScopeOfTheToken` (3 cases), `refusesRequestWithoutValidToken` (6 cases), `rejectsInvalidInputWithoutCallingDevDocs`, `reportsEveryProblemAtOnce`, `explainsFilterThatDevDocsRejects`, `explainsFilterThatIsTooLongForDevDocs`, `mapsDevDocsFailuresWithoutLeakingTheirBody`, `reportsUnusableAnswer`, `reportsTimeout`, `reportsAnswerThatStopsHalfwayAsRetryable`, `reportsUnavailableWhenNothingListens`, `listensOnLoopbackOnly` |
 
 ## 7. Verification on the live system
 
-With DevDocs AI running (`docker compose up -d` in its own repository) and `mcp-kb-server` started:
+With DevDocs AI running (`docker compose up -d` in its own repository) and `mcp-kb-server` and `mcp-governance` started:
 
 ```powershell
 node scripts/inspector-check.mjs --live
 ```
 
-Result on 2026-12-22, **4/4 checks pass**:
+Result on 2026-12-22, **6/6 checks pass**:
 
 ```text
+PASS  a request without a token is refused
+PASS  a token without the scope tools:search_knowledge returns FORBIDDEN
 PASS  tools/list shows search_knowledge with a described schema
 PASS  top_k above the limit returns INVALID_INPUT
 PASS  a missing query returns INVALID_INPUT
@@ -130,7 +134,7 @@ PASS  a valid query returns chunks with citations
 
 A `page eq abc` filter, sent with the Inspector by hand, returned `INVALID_FILTER` with the valid fields.
 
-**Demo in the browser:** run `npx @modelcontextprotocol/inspector@2.20.0`, choose *Streamable HTTP*, connect to `http://localhost:8090/mcp`, open *Tools* and call `search_knowledge`.
+**Demo in the browser:** get a token with `node scripts/token.mjs mcp-kb-server tools:search_knowledge` (valid for 5 minutes), run `npx @modelcontextprotocol/inspector@2.20.0`, choose *Streamable HTTP*, add the header `Authorization: Bearer <token>`, connect to `http://localhost:8090/mcp`, open *Tools* and call `search_knowledge`.
 
 ## 8. Logging
 
@@ -144,7 +148,7 @@ The query text, filter values and DevDocs AI error bodies are not logged.
 
 ## 9. Limitations
 
-- The endpoint has no authentication until Story 4 Task 1. The server listens on `127.0.0.1` only, and Compose publishes it on `127.0.0.1` only.
+- Access tokens travel over plain HTTP. That is why the server listens on `127.0.0.1` only, and Compose publishes it on `127.0.0.1` only.
 - Filters are sent in the URL. The DevDocs AI gateway rejects URLs of more than about 4000 characters after encoding, so a filter can be too long even when each value is within the schema's limit.
 - Filter conditions form one flat AND or OR group, as in DevDocs AI.
 - No output schema is published, because MCP clients would then also check error results against it.

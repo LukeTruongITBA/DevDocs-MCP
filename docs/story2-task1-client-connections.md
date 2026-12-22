@@ -20,7 +20,8 @@
 2. **Checks.** After startup, and then after every pause of `MCP_CHECK_INTERVAL`, each server gets an MCP `ping`. If it fails, the client tries a new handshake at once, because the server may only have restarted. If that fails too, the server is `UNAVAILABLE` until a later check succeeds.
 3. **Independent servers.** Every server has its own thread, so one that hangs does not delay the others.
 4. **A new SDK client for each session.** The MCP SDK also repairs lost sessions by itself, but in the background. In tests this disturbed the check that ran at the same time, and reconnecting sometimes failed. Discarding the old client avoids that. Its HTTP client is shut down too, so that a long outage does not use up threads.
-5. **No Spring AI starter.** The starter connects during startup, and the application then fails to start if one server is down. `mcp-client` uses the same MCP SDK through `spring-ai-mcp`.
+5. **Access tokens.** Every session starts with a new token from `mcp-governance` for that one server and the scopes of its tools. The client replaces the token in its last minute, without a new session. If no new one is available, it keeps using the current token until it expires. See [Story 4](story4-task1-auth-scopes.md).
+6. **No Spring AI starter.** The starter connects during startup, and the application then fails to start if one server is down. `mcp-client` uses the same MCP SDK through `spring-ai-mcp`.
 
 | State | Meaning |
 |---|---|
@@ -37,9 +38,11 @@
 | `MCP_CONNECT_TIMEOUT` | `3s` | Time allowed to open a network connection |
 | `MCP_REQUEST_TIMEOUT` | `10s` | Time allowed for a handshake and for a ping |
 | `MCP_CHECK_INTERVAL` | `10s` | Pause between two checks of a server |
+| `MCP_GOVERNANCE_URL` | `http://localhost:8093` (fixed in Compose) | Base URL of the token service |
+| `MCP_CLIENT_SECRET` | none, required | Password of the client at the token service. `node scripts/init-env.mjs` creates it in `.env` |
 | `SERVER_ADDRESS` | `127.0.0.1` (Compose: `0.0.0.0` inside the container) | Address the client's own API listens on |
 
-Another server is added with one line under `mcp-client.servers` in [`application.yaml`](../mcp-client/src/main/resources/application.yaml).
+Another server is added under `mcp-client.servers`, with its URL and scopes, in [`application.yaml`](../mcp-client/src/main/resources/application.yaml).
 
 ## 5. Usage
 
@@ -74,13 +77,13 @@ Result while `mcp-tools` is down (shortened):
 
 ## 6. Automated tests
 
-`.\mvnw.cmd -pl mcp-client -am verify` runs **37 tests, 0 failures** (2026-12-22). They use real MCP servers that the tests start and stop on a local port.
+`.\mvnw.cmd -pl mcp-client -am verify` runs **49 tests, 0 failures** (2026-12-22). Most use real MCP servers that the tests start and stop on a local port.
 
 | Path | Tests |
 |---|---|
-| Success | `negotiatesProtocolVersionAndCapabilities`, `keepsTheSessionWhileTheServerIsUp`, `keepsThePathOfTheConfiguredUrl` (4 cases), `endsTheSessionOnTheServerWhenItIsClosed` |
-| Failure and recovery | `connectsWhenTheServerStartsLater`, `reconnectsAfterAnOutageAndNegotiatesAgain`, `opensNewSessionWhenTheServerRestartedBetweenTwoChecks`, `reconnectsReliably`, `keepsTryingAfterAnError`, `usesTheAvailableServerAndConnectsToTheOtherWhenItStarts` |
-| Failure | `reportsServerThatDoesNotAnswer`, `refusesUnknownProtocolVersion`, `doesNotFloodServerThatHasNoMcpEndpoint`, `doesNotPileUpHttpClientsDuringAnOutage`, `listensOnLoopbackOnly` |
+| Success | `negotiatesProtocolVersionAndCapabilities`, `keepsTheSessionWhileTheServerIsUp`, `keepsThePathOfTheConfiguredUrl` (4 cases), `endsTheSessionOnTheServerWhenItIsClosed`, `replacesTokenBeforeItExpiresAndKeepsTheSession`, `asksForTokenForOneServerWithItsScopes` |
+| Failure and recovery | `connectsWhenTheServerStartsLater`, `reconnectsAfterAnOutageAndNegotiatesAgain`, `opensNewSessionWhenTheServerRestartedBetweenTwoChecks`, `reconnectsReliably`, `keepsTryingAfterAnError`, `reportsMissingTokenAndConnectsWhenThereIsOne`, `getsNewTokenWhenTheServerNoLongerAcceptsTheCurrentOne`, `keepsWorkingWithValidTokenWhenNoNewOneIsAvailable`, `usesTheAvailableServerAndConnectsToTheOtherWhenItStarts` |
+| Failure | `reportsServerThatDoesNotAnswer`, `reportsServerThatRefusesTheToken`, `reportsRefusal`, `reportsUnusableAnswer`, `reportsThatGovernanceIsDown`, `needsSecretAndDoesNotRevealIt`, `refusesUnknownProtocolVersion`, `doesNotFloodServerThatHasNoMcpEndpoint`, `doesNotPileUpHttpClientsDuringAnOutage`, `listensOnLoopbackOnly` |
 
 ## 7. Verification on the live system
 
@@ -117,7 +120,7 @@ Two loggers of the libraries are turned down, because they print a stack trace w
 ## 9. Limitations
 
 - An outage is noticed at the next check. A server that accepts connections but does not answer takes longest: the interval plus a ping and a handshake that both time out, about 30 seconds with the defaults.
-- The connections carry no authentication until Story 4 Task 1.
+- The status API `/api/servers` has no authentication. It only reads, and it is reachable from this computer only.
 - The client does not list or call tools yet. That is Story 2 Task 2 and later, which are outside the scope of this project.
 - The list of servers is read at startup only.
 
@@ -125,7 +128,7 @@ Two loggers of the libraries are turned down, because they print a stack trace w
 
 | Item | Status |
 |---|---|
-| Reviewed and merged to `main` | ⏳ Pending |
+| Reviewed and merged to `main` | ✅ Merged through [pull request 3](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/3) after an automated review. ⏳ Whether that counts as peer review in a solo project is to be confirmed by the professor |
 | Tests for success and failure paths | ✅ §6 |
 | No secrets; configuration documented | ✅ §4 |
 | Errors and key events logged | ✅ §8 |

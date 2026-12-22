@@ -1,7 +1,6 @@
 name: devdocs-mcp
 
-# Ports are published on 127.0.0.1 only: the MCP endpoints have no
-# authentication until Story 4 Task 1 is done.
+# Ports are published on 127.0.0.1 only: access tokens travel over plain HTTP.
 
 services:
   mcp-kb-server:
@@ -14,6 +13,7 @@ services:
       # All interfaces of the container. The host port below stays on 127.0.0.1.
       SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: 8090
+      MCP_GOVERNANCE_URL: http://mcp-governance:8093
       DEVDOCS_BASE_URL: ${DEVDOCS_BASE_URL:-http://host.docker.internal:8080}
       DEVDOCS_CONNECT_TIMEOUT: ${DEVDOCS_CONNECT_TIMEOUT:-2s}
       DEVDOCS_READ_TIMEOUT: ${DEVDOCS_READ_TIMEOUT:-20s}
@@ -32,6 +32,8 @@ services:
       # All interfaces of the container. The host port below stays on 127.0.0.1.
       SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: 8091
+      MCP_GOVERNANCE_URL: http://mcp-governance:8093
+      MCP_CLIENT_SECRET: "${MCP_CLIENT_SECRET:?is missing. Run: node scripts/init-env.mjs}"
       # No depends_on: the client connects to each server as soon as it is up.
       MCP_KB_SERVER_URL: http://mcp-kb-server:8090
       MCP_TOOLS_URL: http://mcp-tools:8092
@@ -51,6 +53,7 @@ services:
       # All interfaces of the container. The host port below stays on 127.0.0.1.
       SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: 8092
+      MCP_GOVERNANCE_URL: http://mcp-governance:8093
       TAVILY_API_KEY: ${TAVILY_API_KEY:-}
       WEB_SEARCH_CONNECT_TIMEOUT: ${WEB_SEARCH_CONNECT_TIMEOUT:-3s}
       WEB_SEARCH_READ_TIMEOUT: ${WEB_SEARCH_READ_TIMEOUT:-15s}
@@ -65,6 +68,12 @@ services:
         MODULE: mcp-governance
     restart: unless-stopped
     environment:
+      # All interfaces of the container. The host port below stays on 127.0.0.1.
+      SERVER_ADDRESS: 0.0.0.0
       SERVER_PORT: 8093
+      # Also the issuer named in every token, so it must be the same for all services.
+      MCP_GOVERNANCE_URL: http://mcp-governance:8093
+      MCP_CLIENT_SECRET: "${MCP_CLIENT_SECRET:?is missing. Run: node scripts/init-env.mjs}"
+      MCP_TOKEN_LIFETIME: ${MCP_TOKEN_LIFETIME:-5m}
     ports:
       - "127.0.0.1:${MCP_GOVERNANCE_PORT:-8093}:8093"

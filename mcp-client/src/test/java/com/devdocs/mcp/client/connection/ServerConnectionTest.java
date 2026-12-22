@@ -14,6 +14,7 @@ import java.net.ServerSocket;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -23,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 
@@ -30,13 +32,20 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 @ExtendWith(OutputCaptureExtension.class)
 class ServerConnectionTest {
 
+    private static final String WORKING_SERVER = """
+            {"jsonrpc":"2.0","id":"%s","result":{"protocolVersion":"2025-11-25","capabilities":{},
+             "serverInfo":{"name":"test","version":"1"}}}""";
+
     private final int port = TestMcpServer.freePort();
     private final AtomicInteger openedSessions = new AtomicInteger();
     private final ServerConnection connection = new ServerConnection("test-server", () -> {
         openedSessions.incrementAndGet();
         return open("");
     });
+    private final Tokens tokens = new Tokens();
     private final Set<String> receivedRequests = ConcurrentHashMap.newKeySet();
+    private final Set<String> receivedTokens = ConcurrentHashMap.newKeySet();
+    private volatile String refusedToken;
 
     @AfterEach
     void closeConnection() {
@@ -173,8 +182,11 @@ class ServerConnectionTest {
         assertThat(requests).hasValueLessThan(10);
     }
 
-    @Test
-    void doesNotPileUpHttpClientsDuringAnOutage() {
+    /** Without tokens, mcp-governance is down. With tokens, only the server is. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, Integer.MAX_VALUE})
+    void doesNotPileUpHttpClientsDuringAnOutage(int availableTokens) {
+        tokens.available = availableTokens;
         connection.check();
         long before = httpClientThreads();
 
@@ -222,20 +234,84 @@ class ServerConnectionTest {
 
     @Test
     void endsTheSessionOnTheServerWhenItIsClosed() throws IOException {
-        answerEverything(200, """
-                {"jsonrpc":"2.0","id":"%s","result":{"protocolVersion":"2025-11-25","capabilities":{},
-                 "serverInfo":{"name":"test","version":"1"}}}""");
+        answerEverything(200, WORKING_SERVER);
         connection.check();
         assertThat(connection.status().state()).isEqualTo(State.CONNECTED);
 
         connection.close();
 
         await().atMost(Duration.ofSeconds(5)).until(() -> receivedRequests.contains("DELETE /mcp"));
+        assertThat(receivedTokens).containsExactly("Bearer token-1");
+    }
+
+    @Test
+    void replacesTokenBeforeItExpiresAndKeepsTheSession() throws IOException {
+        answerEverything(200, WORKING_SERVER);
+        tokens.lifetime = Duration.ofSeconds(30);
+
+        connection.check();
+        connection.check();
+
+        assertThat(connection.status().state()).isEqualTo(State.CONNECTED);
+        assertThat(openedSessions).hasValue(1);
+        assertThat(receivedTokens).contains("Bearer token-1", "Bearer token-3");
+    }
+
+    @Test
+    void keepsWorkingWithValidTokenWhenNoNewOneIsAvailable() throws IOException {
+        answerEverything(200, WORKING_SERVER);
+        tokens.lifetime = Duration.ofSeconds(30);
+        tokens.available = 1;
+
+        connection.check();
+        connection.check();
+
+        assertThat(connection.status().state()).isEqualTo(State.CONNECTED);
+        assertThat(openedSessions).hasValue(1);
+    }
+
+    @Test
+    void reportsMissingTokenAndConnectsWhenThereIsOne() throws IOException {
+        answerEverything(200, WORKING_SERVER);
+        tokens.available = 0;
+
+        connection.check();
+
+        assertThat(connection.status().state()).isEqualTo(State.UNAVAILABLE);
+        assertThat(connection.status().problem()).isEqualTo("no token today");
+        assertThat(receivedRequests).isEmpty();
+
+        tokens.available = 100;
+        connection.check();
+        assertThat(connection.status().state()).isEqualTo(State.CONNECTED);
+    }
+
+    @Test
+    void getsNewTokenWhenTheServerNoLongerAcceptsTheCurrentOne() throws IOException {
+        answerEverything(200, WORKING_SERVER);
+        connection.check();
+
+        refusedToken = "Bearer token-1";
+        connection.check();
+
+        assertThat(connection.status().state()).isEqualTo(State.CONNECTED);
+        assertThat(receivedTokens).contains("Bearer token-2");
+    }
+
+    @Test
+    void reportsServerThatRefusesTheToken(CapturedOutput output) throws IOException {
+        answerEverything(401, "{}");
+
+        connection.check();
+
+        assertThat(connection.status().state()).isEqualTo(State.UNAVAILABLE);
+        assertThat(connection.status().problem()).isEqualTo("The server refused the access token.");
+        assertThat(output.getAll()).doesNotContain("token-1");
     }
 
     private ServerSession open(String path) {
         return ServerSession.open(
-                URI.create("http://127.0.0.1:" + port + path), Duration.ofSeconds(1), Duration.ofSeconds(1));
+                URI.create("http://127.0.0.1:" + port + path), tokens::next, Duration.ofSeconds(1), Duration.ofSeconds(1));
     }
 
     private static long httpClientThreads() {
@@ -254,18 +330,36 @@ class ServerConnectionTest {
         HttpServer http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         http.createContext("/", exchange -> {
             requests.incrementAndGet();
+            String authorization = exchange.getRequestHeaders().getFirst("Authorization");
+            receivedTokens.add(authorization == null ? "none" : authorization);
             receivedRequests.add(exchange.getRequestMethod() + " " + exchange.getRequestURI().getPath());
             String request = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             String id = request.replaceAll("(?s).*\"id\"\\s*:\\s*\"([^\"]+)\".*", "$1");
             byte[] body = template.formatted(id).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.getResponseHeaders().add("Mcp-Session-Id", "test-session");
-            exchange.sendResponseHeaders(status, body.length);
+            boolean refused = refusedToken != null && refusedToken.equals(authorization);
+            exchange.sendResponseHeaders(refused ? 401 : status, body.length);
             try (exchange) {
                 exchange.getResponseBody().write(body);
             }
         });
         http.start();
         return requests;
+    }
+
+    /** Issues token-1, token-2 and so on. */
+    private static class Tokens {
+
+        private int issued;
+        private int available = Integer.MAX_VALUE;
+        private Duration lifetime = Duration.ofMinutes(5);
+
+        private AccessToken next() {
+            if (issued >= available) {
+                throw new TokenException("no token today", null);
+            }
+            return new AccessToken("token-" + ++issued, Instant.now().plus(lifetime));
+        }
     }
 }

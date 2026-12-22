@@ -3,10 +3,10 @@ package com.devdocs.mcp.kb.search;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.devdocs.mcp.common.AccessControlContract;
 import com.devdocs.mcp.common.FakeUpstream;
-import io.modelcontextprotocol.client.McpClient;
+import com.devdocs.mcp.common.TestTokens;
 import io.modelcontextprotocol.client.McpSyncClient;
-import io.modelcontextprotocol.client.transport.HttpClientStreamableHttpTransport;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
 import io.modelcontextprotocol.spec.McpSchema.TextContent;
@@ -56,6 +56,7 @@ class SearchKnowledgeToolTest {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        TestTokens.trustedBy(registry);
         registry.add("devdocs.base-url", DEV_DOCS::url);
         registry.add("devdocs.read-timeout", () -> "1s");
     }
@@ -63,8 +64,7 @@ class SearchKnowledgeToolTest {
     @BeforeEach
     void connect() throws IOException {
         DEV_DOCS.answer(200, resource("devdocs/retrieve-ok.json"));
-        client = McpClient.sync(HttpClientStreamableHttpTransport.builder("http://localhost:" + port).build())
-                .build();
+        client = AccessControlContract.client(port, TestTokens.token("mcp-kb-server", "tools:search_knowledge"));
         client.initialize();
     }
 

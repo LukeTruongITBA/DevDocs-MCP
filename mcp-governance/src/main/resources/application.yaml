@@ -1,8 +1,32 @@
 spring:
   application:
     name: mcp-governance
+  security:
+    oauth2:
+      authorizationserver:
+        issuer: ${MCP_GOVERNANCE_URL:http://localhost:8093}
+        client:
+          mcp-client:
+            registration:
+              client-id: mcp-client
+              client-secret: "{noop}${governance.client-secret}"
+              client-authentication-methods: client_secret_basic
+              authorization-grant-types: client_credentials
+              # One scope per tool. A token only gets the scopes that its request names.
+              scopes:
+                - tools:search_knowledge
+                - tools:web_search
+            token:
+              access-token-time-to-live: ${MCP_TOKEN_LIFETIME:5m}
+
+governance:
+  client-secret: ${MCP_CLIENT_SECRET:}
+  # The servers that a token can be issued for.
+  servers: mcp-kb-server, mcp-tools
 
 server:
+  # Loopback only, because tokens travel over plain HTTP. Compose overrides this inside the container.
+  address: ${SERVER_ADDRESS:127.0.0.1}
   port: ${SERVER_PORT:8093}
 
 management:

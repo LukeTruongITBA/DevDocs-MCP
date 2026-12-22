@@ -34,6 +34,7 @@ class McpClientApplicationTest {
     private static final int KB_PORT = TestMcpServer.freePort();
     private static final int TOOLS_PORT = TestMcpServer.freePort();
     private static final TestMcpServer KB = new TestMcpServer(KB_PORT, "kb", "1.0", TestMcpServer.tools());
+    private static final TestGovernance GOVERNANCE = new TestGovernance();
 
     @Value("${local.server.port}")
     private int port;
@@ -45,12 +46,15 @@ class McpClientApplicationTest {
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("MCP_KB_SERVER_URL", () -> "http://127.0.0.1:" + KB_PORT);
         registry.add("MCP_TOOLS_URL", () -> "http://127.0.0.1:" + TOOLS_PORT);
+        registry.add("MCP_GOVERNANCE_URL", GOVERNANCE::url);
+        registry.add("MCP_CLIENT_SECRET", () -> "test-secret");
         registry.add("MCP_CHECK_INTERVAL", () -> "200ms");
     }
 
     @AfterAll
     static void stopServer() {
         KB.close();
+        GOVERNANCE.close();
     }
 
     @Test
@@ -65,6 +69,9 @@ class McpClientApplicationTest {
         assertThat(server(0).at("/capabilities/tools").isObject()).isTrue();
         assertThat(server(1).path("name").asString()).isEqualTo("mcp-tools");
         assertThat(server(1).path("problem").asString()).isEqualTo("The server cannot be reached.");
+        assertThat(GOVERNANCE.requests()).contains(
+                "grant_type=client_credentials&resource=mcp-kb-server&scope=tools:search_knowledge",
+                "grant_type=client_credentials&resource=mcp-tools&scope=tools:web_search");
         assertThat(get("/actuator/health")).contains("\"status\":\"UP\"");
 
         try (TestMcpServer tools = new TestMcpServer(TOOLS_PORT, "tools", "1.0", TestMcpServer.tools())) {
