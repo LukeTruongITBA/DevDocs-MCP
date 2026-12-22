@@ -23,6 +23,16 @@ record McpClientProperties(
         Duration requestTimeout,
         Duration checkInterval) {
 
+    /** Refuses a wrong setting at startup. Otherwise every check would fail, and leave an HTTP client open. */
+    McpClientProperties {
+        servers.forEach((name, server) -> {
+            if (server.url() == null || server.url().getHost() == null) {
+                throw new IllegalStateException("The URL of the server " + name
+                        + " is missing or incomplete. Example: http://localhost:8090");
+            }
+        });
+    }
+
     /**
      * @param url    base URL. The MCP endpoint is {@code /mcp} below it
      * @param scopes the tools that the client may call there, as {@code tools:<name>}

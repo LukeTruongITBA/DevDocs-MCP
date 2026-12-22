@@ -71,7 +71,7 @@ Send it with every MCP request as `Authorization: Bearer <token>`. A denied call
 
 ## 6. Automated tests
 
-`.\mvnw.cmd verify` runs **173 tests, 0 failures** (2026-12-22): 15 in `mcp-governance`, 52 in `mcp-kb-server`, 57 in `mcp-tools` and 49 in `mcp-client`. These cover this task:
+`.\mvnw.cmd verify` runs **176 tests, 0 failures** (2026-12-22): 15 in `mcp-governance`, 52 in `mcp-kb-server`, 57 in `mcp-tools` and 52 in `mcp-client`. These cover this task:
 
 | Path | Tests |
 |---|---|
@@ -129,7 +129,7 @@ Tokens and the client secret are not logged.
 
 | Item | Status |
 |---|---|
-| Reviewed and merged to `main` | ⏳ Pending |
+| Reviewed and merged to `main` | ✅ Merged through [pull request 4](https://github.com/LukeTruongITBA/DevDocs-MCP/pull/4). Peer review by Claude (AI), because this is a solo project. The commit that fixes the review findings was reviewed after the merge |
 | Tests for success and failure paths | ✅ §6 |
 | No secrets; configuration documented | ✅ §4 |
 | Errors and key events logged | ✅ §8 |
