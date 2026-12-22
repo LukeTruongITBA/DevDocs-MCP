@@ -33,5 +33,10 @@ jobs:
               "http://127.0.0.1:${port}/actuator/health"
             echo
           done
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Check mcp-kb-server with MCP Inspector
+        run: node scripts/inspector-check.mjs
       - if: failure()
         run: docker compose logs --no-color

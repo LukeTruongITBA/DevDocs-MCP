@@ -4,18 +4,18 @@ MCP services on top of the [DevDocs AI](https://github.com/LukeTruongITBA/DevDoc
 
 ## Status
 
-The scope is Task 1 of Stories 1–4. **Only the project skeleton exists so far**: the services start and report health, and the two MCP servers answer the MCP handshake but expose no tools yet.
+The scope is Task 1 of Stories 1–4. `mcp-kb-server` offers the `search_knowledge` tool. The other three services are only a skeleton: they start and report health.
 
 | Story – Task 1 | Service | Port | Status |
 |---|---|---:|---|
-| **Story 1** – `search_knowledge` tool | `mcp-kb-server` | 8090 | Planned |
+| **Story 1** – `search_knowledge` tool | `mcp-kb-server` | 8090 | Implemented, demo pending: [record](docs/story1-task1-search-knowledge.md) |
 | **Story 2** – client connection and capability handshake | `mcp-client` | 8091 | Planned |
 | **Story 3** – web search server | `mcp-tools` | 8092 | Planned |
 | **Story 4** – authentication and per-tool scopes | `mcp-governance` | 8093 | Planned |
 
 ## Architecture
 
-The diagram shows the target design. The arrows between services are not implemented yet.
+The diagram shows the target design. Only the arrow from `mcp-kb-server` to DevDocs AI is implemented so far.
 
 ```mermaid
 flowchart LR
@@ -31,6 +31,8 @@ DevDocs AI runs separately and is used as a black box through its REST API.
 **Stack:** Java 21, Spring Boot 4.2, Spring AI 2.1 (MCP starters), Maven, Docker Compose.
 
 ## Run
+
+Start [DevDocs AI](https://github.com/LukeTruongITBA/DevDocs-AI) first. Without it the services still start, but `search_knowledge` answers `UPSTREAM_UNAVAILABLE`.
 
 With Docker:
 
@@ -55,7 +57,13 @@ Check it at `http://localhost:8090/actuator/health`. The MCP endpoint of both se
 .\mvnw.cmd verify
 ```
 
-CI runs the same tests on every pull request and on `main`, then builds the Compose stack and checks the health of every service.
+With `mcp-kb-server` running, check it with MCP Inspector (needs Node.js). Add `--live` when DevDocs AI is running too:
+
+```powershell
+node scripts/inspector-check.mjs --live
+```
+
+CI runs the tests on every pull request and on `main`. It also builds the Compose stack, checks the health of every service and runs the Inspector check without `--live`.
 
 ## Configuration
 
@@ -65,6 +73,9 @@ CI runs the same tests on every pull request and on `main`, then builds the Comp
 | `MCP_CLIENT_PORT` | `8091` | Host port of `mcp-client` |
 | `MCP_TOOLS_PORT` | `8092` | Host port of `mcp-tools` |
 | `MCP_GOVERNANCE_PORT` | `8093` | Host port of `mcp-governance` |
+| `DEVDOCS_BASE_URL` | `http://host.docker.internal:8080` | DevDocs AI gateway. Outside Compose the default is `http://localhost:8080` |
+| `DEVDOCS_CONNECT_TIMEOUT` | `2s` | Time allowed to connect to DevDocs AI |
+| `DEVDOCS_READ_TIMEOUT` | `20s` | Time allowed for a DevDocs AI answer |
 
 Secrets go only in `.env`, which is git-ignored.
 

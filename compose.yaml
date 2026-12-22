@@ -12,6 +12,11 @@ services:
     restart: unless-stopped
     environment:
       SERVER_PORT: 8090
+      DEVDOCS_BASE_URL: ${DEVDOCS_BASE_URL:-http://host.docker.internal:8080}
+      DEVDOCS_CONNECT_TIMEOUT: ${DEVDOCS_CONNECT_TIMEOUT:-2s}
+      DEVDOCS_READ_TIMEOUT: ${DEVDOCS_READ_TIMEOUT:-20s}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:${MCP_KB_SERVER_PORT:-8090}:8090"
 

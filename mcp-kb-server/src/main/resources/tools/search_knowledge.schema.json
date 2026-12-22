@@ -1,0 +1,63 @@
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "What to look for, as a full question or a specific phrase. Example: \"How do I define a bean in Spring?\"",
+      "maxLength": 1000,
+      "pattern": "\\S"
+    },
+    "filter": {
+      "type": "object",
+      "description": "Optional metadata filter. Omit it to search the current version of every document. A given filter is used exactly as written, so add is_current eq true to keep old versions out.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "description": "How the conditions combine.",
+          "enum": ["AND", "OR"],
+          "default": "AND"
+        },
+        "conditions": {
+          "type": "array",
+          "description": "Conditions on document metadata.",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "type": "string",
+                "description": "source_type: STATIC (uploaded PDF) or WEB. document_id, version_id, page: positive integers. version: version label. is_current: true or false. source: document URI. fetch_date: ISO-8601 instant.",
+                "enum": ["source_type", "document_id", "version_id", "version", "is_current", "source", "page", "fetch_date"]
+              },
+              "operator": {
+                "type": "string",
+                "description": "is_current allows only eq. fetch_date allows only gt, gte, lt, lte. page allows everything except prefix. source allows eq, ne, in, prefix. The other fields allow eq, ne, in.",
+                "enum": ["eq", "ne", "in", "prefix", "gt", "gte", "lt", "lte"]
+              },
+              "value": {
+                "type": "string",
+                "description": "The value, always as a string, for example \"true\" or \"12\". For in, a comma-separated list of at most 20 values.",
+                "minLength": 1,
+                "maxLength": 2048
+              }
+            },
+            "required": ["field", "operator", "value"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["conditions"],
+      "additionalProperties": false
+    },
+    "top_k": {
+      "type": "integer",
+      "description": "Maximum number of chunks to return, best match first.",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 5
+    }
+  },
+  "required": ["query"],
+  "additionalProperties": false
+}
